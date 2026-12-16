@@ -4,6 +4,10 @@ Use the headless engine to turn a brief into **editable objects and measured cha
 
 ## First session
 
+On first use, complete the setup and version checks below. Unless the operator specified a profile, run `bun --no-env-file tools/auto-plan.ts` and submit its output as the first JSONL command in your working CLI session. For the TypeScript engine use the same command object. Verify the returned mode and policy with `compute_status` in that same process. Profiles are process-local. Recheck when restarting. Never overwrite an explicit choice.
+
+Read only the task text or brief file the operator supplies. Respect tighter memory, quality and time limits. Check prospective settings with `compute_plan` before applying overrides. Report the chosen limits and use a small representative preview before adding workers. Preserve all render approvals. If the probe fails, resolve missing prerequisites or resource pressure before rendering. Do not upload machine details or scan personal files.
+
 1. Inspect the checkout, [package scripts](package.json) and lockfiles. Work in a fresh, writable local folder. Check [setup](docs/setup.md) for prerequisites. Use an existing trusted build or run setup once from the root. Use `--offline` on setup when only cached dependencies are approved. A failed install is not permission to connect to a registry.
 
    ~~~sh

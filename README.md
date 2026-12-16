@@ -16,6 +16,12 @@ A coding agent supplies the plan. Veltris exposes the scene as named objects, ma
 
 ## Quick start
 
+**Using a coding agent?** Give it this repository and the following brief.
+
+> Read AGENTS.md, check the local tools and run setup. Choose a starting compute profile for this machine and my task. Apply it in the working session, verify it and tell me which limits you selected. Use only the brief I supply. Keep hardware details local.
+
+After setup, `bun --no-env-file tools/auto-plan.ts` prints a JSONL command for a new session. The agent submits it before other work. It uses current CPU, memory and disk headroom to choose Eco or a bounded Custom profile. This is a starting estimate. Time a representative preview before scaling up.
+
 From a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
 
 ~~~sh

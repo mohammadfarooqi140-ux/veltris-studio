@@ -1,0 +1,36 @@
+# Local toolchains, modules and build products
+.toolchain/
+.build/
+node_modules/
+**/target/
+.cache/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+
+# Operator state and generated output (curated examples live elsewhere)
+.veltris/
+browser-profile/
+.chrome-profile/
+/projects/
+/exports/
+/deliveries/
+*.tmp
+*.bak
+*.log
+
+# Local configuration, credentials and desktop metadata
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+.npmrc
+.cargo/credentials*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

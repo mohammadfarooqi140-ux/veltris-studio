@@ -1,0 +1,2 @@
+{"id":"open","op":"open_project","args":{"name":"black-citadel"}}
+{"id":"check","op":"validate_scene"}

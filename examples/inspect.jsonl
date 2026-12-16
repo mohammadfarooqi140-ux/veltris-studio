@@ -1,0 +1,3 @@
+{"id":"runtime","op":"version"}
+{"id":"modeling","op":"capabilities","args":{"filter":"model_","limit":10}}
+{"id":"prerequisites","op":"describe","args":{"op":"model_rebuild"}}

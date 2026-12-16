@@ -1,0 +1,61 @@
+import { test, expect, describe } from 'bun:test'
+import { concierge, lowest, brassBell, pressClip, pressMotion } from './press'
+import { measurePress, samplePress, supportMargin } from './audit'
+import { reception } from './set'
+
+describe('Desk call: mesh contact in an editable two-second performance',()=>{
+  const actor=concierge()
+  const clip=pressClip(actor)
+  test('A right index presses; adjacent fingers clear the cap and shelf',()=>{
+    const {n,contactSamples,metrics:r}=measurePress(actor,clip,brassBell,60)
+    expect(n).toBe(121)
+    expect(contactSamples).toBe(19)
+    expect(r.stroke).toBeCloseTo(.018,6)
+    expect(r.strikeError).toBeLessThan(.0001)
+    expect(r.otherClearance).toBeGreaterThan(.005)
+    expect(r.standClearance).toBeGreaterThan(.005)
+    expect(r.minCapGap).toBeGreaterThan(-.0001)
+    expect(r.armLength[1]-r.armLength[0]).toBeLessThan(1e-6)
+    expect(r.maxWristSpeed).toBeLessThan(2.25)
+    expect(r.yError).toBeLessThan(.0001)
+    expect(r.slip).toBeLessThan(.0001)
+    expect(r.supportMargin[0]).toBeGreaterThan(.045)
+    expect(r.lateralShift[1]-r.lateralShift[0]).toBeGreaterThan(.05)
+    expect(r.hipY[1]-r.hipY[0]).toBeGreaterThan(.025)
+    expect(r.middleFlexRadians[1]-r.middleFlexRadians[0]).toBeGreaterThan(.55)
+    expect(r.maxEyeMissDegrees).toBeLessThan(.6)
+    expect(r.sash[1]-r.sash[0]).toBeGreaterThan(.15)
+  },30000)
+  test('Gaze leads the turn, attention returns, and the spring releases',()=>{
+    const at=(t:number)=>samplePress(actor,clip,t)
+    const delta=(joint:string)=>Math.abs(at(.21).pose[joint].rotation![0]-at(0).pose[joint].rotation![0])
+    expect(delta('eyeR')).toBeGreaterThan(delta('head')+.04)
+    expect(at(1.425).pose.lidR.rotation![0]).toBeGreaterThan(.71)
+    expect(at(2).button).toEqual(at(0).button)
+    expect(at(1.15).button[1]).toBeCloseTo(brassBell.top[1]-brassBell.travel,6)
+    expect(clip.duration).toBe(2)
+    expect(clip.loop).toBe(false)
+    const stage=reception()
+    expect(stage.filter(c=>c.args.id==='plunger').length).toBe(1)
+    expect(stage.filter(c=>c.args.parent_id==='plunger').length).toBe(2)
+    expect(actor.parts.some(o=>o.id.endsWith('.geo.chain'))).toBe(true)
+    expect(actor.rig.skins.length).toBeLessThanOrEqual(64)
+  })
+  test('Guard invalid timing, degenerate contacts and unreachable retargets',()=>{
+    expect(()=>pressMotion(actor)(2.1)).toThrow()
+    expect(()=>pressMotion(actor,{...brassBell,travel:.07})).toThrow()
+    expect(()=>pressMotion(actor,{...brassBell,top:[-.4,1,2]})(1)).toThrow()
+    expect(()=>lowest([0,0,Infinity])).toThrow()
+    expect(()=>supportMargin([[0,0],[1,0],[2,0]],[0,0])).toThrow()
+    expect(supportMargin([[1,1],[-1,1],[-1,-1],[1,-1]],[.8,.4])).toBeCloseTo(.2,8)
+    expect(supportMargin([[1,1],[-1,1],[-1,-1],[1,-1]],[1.5,.4])).toBeLessThan(0)
+  })
+  test('A changed handed-off target re-solves with the same skeleton',()=>{
+    const control={...brassBell,top:[-.375,1.063,.455] as [number,number,number],travel:.012,brace:.83}
+    const variant=pressClip(actor,control)
+    const {metrics:r}=measurePress(actor,variant,control,30)
+    expect(r.stroke).toBeCloseTo(.012,6)
+    expect(r.strikeError).toBeLessThan(.0001)
+    expect(r.standClearance).toBeGreaterThan(.003)
+  },30000)
+})

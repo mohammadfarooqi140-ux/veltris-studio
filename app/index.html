@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veltris Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.js"></script></head>
+<body>
+<header class="top"><div class="brand"><svg viewBox="0 0 36 32" width="29" height="26" aria-hidden="true"><path fill="#fbab51" d="M0 1h10l8 14L26 1h10L18 32z"/><path fill="#f56c38" d="M0 1h10l13 22-5 9z"/></svg>Veltris <span>Studio</span></div>
+<button id="projects" title="Open, create or recover a project"><i data-i="folder"></i><b id="filename">Untitled</b><i data-i="down"></i></button>
+<button id="save" title="Save project (Ctrl+S)"><i data-i="save"></i><span>Save</span></button>
+<button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-i="undo"></i></button>
+<button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><i data-i="redo"></i></button>
+<div class="gap"></div>
+<button id="creation" class="secondary" title="Propose and review an edit">AI Create</button><button id="command" title="Structured command (Ctrl+K)"><i data-i="terminal"></i><span>Command</span></button>
+<button id="profile" title="Resource mode and performance"><i data-i="gauge"></i><strong id="mode">Eco</strong></button>
+<button class="primary" id="export"><i data-i="export"></i>Export</button></header>
+<main>
+<aside id="left">
+ <nav><button class="active" id="sceneTab">Scene</button><button id="assetTab">Assets</button><div class="gap"></div><button id="add" title="Add object (Shift+A)" aria-label="Add object"><i data-i="plus"></i></button></nav>
+ <label class="search"><i data-i="search"></i><input id="filter" placeholder="Find object" aria-label="Find an object or asset"></label>
+ <div id="tree" class="scroll"></div>
+ <div class="asideFoot"><button id="import" title="Import OBJ geometry"><i data-i="import"></i>Import OBJ</button><input id="obj" type="file" accept=".obj" hidden><button id="check" title="Validate scene"><i data-i="check"></i>Check</button></div>
+</aside>
+<section id="stage">
+ <div id="viewport"></div>
+ <div id="toolbar"><div class="cluster" id="tools">
+ <button aria-label="Select" data-tool="none" class="active" title="Select (Q)"><i data-i="cursor"></i></button>
+ <button aria-label="Move" data-tool="translate" title="Move (W)"><i data-i="move"></i></button>
+ <button aria-label="Rotate" data-tool="rotate" title="Rotate (E)"><i data-i="rotate"></i></button>
+ <button aria-label="Scale" data-tool="scale" title="Scale (R)"><i data-i="scale"></i></button></div>
+ <div class="cluster">
+ <select id="camera" aria-label="Camera view"><option value="perspective">Perspective</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select>
+ <button id="projection" aria-label="Toggle projection" title="Toggle orthographic projection"><i data-i="box"></i></button>
+ <button id="fit" aria-label="Frame" title="Frame selection (F) or scene (Home)"><i data-i="focus"></i></button></div>
+ <div class="cluster"><select id="shading" aria-label="Shading"><option value="material">Material</option><option value="solid">Solid</option><option value="wireframe">Wireframe</option></select>
+ <button id="capture" aria-label="Capture" title="Save viewport PNG"><i data-i="camera"></i></button></div>
+ </div>
+ <div id="stageNote"><div id="objectInfo"></div><div id="stats">Initializing viewport</div></div>
+ <div id="notice" role="status" hidden></div>
+</section>
+<aside id="right"><nav><button id="inspectTab" class="active">Inspector</button><button id="modelTab">Model</button><button id="surfaceTab">Surface</button></nav>
+<div class="scroll" id="properties"></div></aside>
+</main>
+<section id="timeline" aria-label="Derived animation preview timeline" hidden></section>
+<footer>
+<button id="history"><i data-i="history"></i><span id="last">History</span></button>
+<div class="gap"></div><span id="graph"></span>
+<button id="performance" title="Performance and resource limits"><i data-i="gauge"></i><span id="renderer">Local</span></button>
+<button id="jobs"><i data-i="layers"></i><span id="jobcount">Jobs</span></button>
+<button id="keys" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><i data-i="help"></i></button>
+</footer>
+<dialog id="panel"><div class="dialogHead"><h1 id="panelTitle"></h1><button id="close" aria-label="Close"><i data-i="close"></i></button></div><div id="content"></div></dialog>
+<noscript>This application requires JavaScript to connect to the local engine.</noscript>
+</body></html>

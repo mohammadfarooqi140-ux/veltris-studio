@@ -1,0 +1,14 @@
+[package]
+name = "veltris-ray"
+version = "0.4.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[profile.release]
+codegen-units=1
+panic="abort"
+
+[features]
+# Test harness only. No scene or command can alter the production build.
+median-reference=[]

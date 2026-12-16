@@ -1,0 +1,29 @@
+<svg viewBox="0 0 960 164" width="960" height="164" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">Veltris Studio</title>
+  <desc id="desc">A folded turquoise V with a small amber facet, set beside the Veltris Studio wordmark.</desc>
+  <path fill="#10232b" d="M0 0H960V164H0z"/>
+  <g transform="translate(34 28)">
+    <path fill="#66e7d4" d="M0 8H35L84 98H49Z"/>
+    <path fill="#20978e" d="M49 98L66.5 66 84 98Z"/>
+    <path fill="#a2f8eb" d="M79 43L98 8H133L96 76Z"/>
+    <path fill="#32b6ab" d="M79 43L96 76 84 98 66.5 66Z"/>
+    <path fill="#ffad65" d="M45 8H88L66.5 47Z"/>
+  </g>
+  <g transform="translate(195 49)" fill="#f4f8f6" fill-rule="evenodd">
+    <path d="M0 0H17L32 46 47 0H64L40 66H24Z"/>
+    <path d="M71 0H119V13H87V26H116V39H87V53H120V66H71Z"/>
+    <path d="M130 0H146V52H176V66H130Z"/>
+    <path d="M172 0H226V14H207V66H191V14H172Z"/>
+    <path d="M235 0H263C280 0 289 8 289 22Q289 37 277 42L293 66H275L261 45H251V66H235ZM251 13V32H263C270 32 273 28 273 22C273 16 270 13 263 13Z"/>
+    <path d="M300 0H316V66H300Z"/>
+    <path d="M377 5L371 18C363 13 357 12 351 12C345 12 342 14 342 18C342 27 378 22 378 46C378 61 365 67 351 67Q336 67 324 59L331 46Q341 53 352 53C359 53 362 51 362 47C362 38 326 43 326 19C326 5 338 -1 353 -1Q367 -1 377 5Z"/>
+  </g>
+  <g transform="translate(609 55)" stroke="#a7dad8" stroke-width="5.5" stroke-linecap="square" fill="none">
+    <path d="M36 5C24 -2 4 -2 4 12C4 29 39 22 39 41C39 56 18 59 2 49"/>
+    <path d="M55 2H93M74 2V52"/>
+    <path d="M110 2V34C110 61 148 61 148 34V2"/>
+    <path d="M171 2H185C221 2 221 52 185 52H171Z"/>
+    <path d="M234 2V52"/>
+    <ellipse cx="279" cy="27" rx="22.5" ry="26.5"/>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+# Non-executing source hygiene review, independent of the product tests.
+name: Check release paths
+"on": workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Reject local state and ambiguous paths
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import pathlib, subprocess, unicodedata
+          listing = subprocess.check_output(["git","ls-files","-s","-z"]).split(b"\0")
+          seen = set()
+          denied = {".git", ".build", ".toolchain", ".veltris", ".cache", "node_modules", "target", ".npmrc", ".aws", ".ssh", ".env", ".gitmodules", "credentials", "credentials.toml", "audit09"}
+          bad_ext = {".exe", ".cmd", ".dll", ".pfx", ".p12", ".pem", ".key", ".lnk", ".log", ".wav", ".zip"}
+          for item in filter(None, listing):
+              meta, raw = item.split(b"\t", 1)
+              name = unicodedata.normalize("NFC", raw.decode("utf-8")).casefold()
+              path = pathlib.PurePosixPath(name)
+              if (name in seen or meta.split()[0] not in {b"100644", b"100755"}
+                  or set(path.parts) & denied or path.suffix in bad_ext
+                  or any(part.startswith(".env.") or part.endswith((".", " ")) for part in path.parts)
+                  or "\\" in name or ":" in name or not name.isprintable()):
+                  raise SystemExit("Unexpected tracked path. Inspect the inventory locally; do not print sensitive contents.")
+              seen.add(name)
+          expected = {"readme.md","agents.md","bun.lock","core/cargo.lock","geometry/cargo.lock","render04/cargo.lock","examples/first-scene.ts","docs/setup.md"}
+          if not expected <= seen:
+              raise SystemExit("Missing public entry point or lockfile.")
+          print(len(seen), "tracked paths checked; content and license reviews still required.")
+          PY
+

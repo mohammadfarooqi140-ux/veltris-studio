@@ -6,18 +6,24 @@ const repo = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(resolve(repo, path), "utf8");
 const info = () => JSON.parse(read("docs/portable-quick-start.json"));
 
-test("the portable instructions use the same one-prompt wording and do not imply publication", () => {
+test("the portable instructions use the same one-prompt wording and link the published prerelease", () => {
   const contract = info();
-  const readme = read("README.md").split("## One prompt to your first scene")[1]?.split("## Quick start")[0];
+  const readme = read("README.md").split("## One prompt. Your first 3D world.")[1]?.split("## Gallery")[0];
   const docs = read("docs/portable-quick-start.md");
-  const block = (text: string | undefined) => text?.match(/~~~text\r?\n([^\r\n]+)\r?\n~~~/)?.[1];
+  const block = (text: string | undefined) => text?.match(/(?:~~~text|```text)\r?\n([^\r\n]+)\r?\n(?:~~~|```)/)?.[1];
   expect(block(readme)).toBe(contract.visitorPrompt);
   expect(block(docs)).toBe(contract.visitorPrompt);
-  expect(contract.status).toBe("local-release-candidate");
+  expect(contract.status).toBe("public-alpha-prerelease");
   expect(contract.target).toBe("windows-x64");
-  expect(contract.publicPortableDownloadVerified).toBe(false);
-  expect(contract.fixture.publicAssetUrl).toBeNull();
-  expect(docs).not.toMatch(/github\.com\/[^\s<>]+\/releases\/download\//);
+  expect(contract.publicPortableDownloadVerified).toBe(true);
+  expect(contract.independentInstallTestVerified).toBe(false);
+  expect(contract.release.publicAssetUrl).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1");
+  expect(contract.release.assets.installer.url).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe");
+  expect(contract.release.assets.installer.sha256).toBe("48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919");
+  expect(contract.release.assets.archive.url).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip");
+  expect(contract.release.assets.archive.sha256).toBe("cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25");
+  expect(docs).toContain("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe");
+  expect(readme).toContain("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1");
   expect([readme, docs, JSON.stringify(contract)].join("\n")).not.toMatch(/[A-Z]:\\(?:Users|Veltris)/i);
 });
 

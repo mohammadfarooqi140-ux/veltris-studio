@@ -52,7 +52,7 @@ Install Veltris Studio locally from the official repository https://github.com/m
 
 *The Lantern Isle, the actual first-run scene (640 × 360 native shading with a procedural dusk background). Its source is in [`examples/lantern-isle.ts`](examples/lantern-isle.ts).*
 
-**Status, honestly:** the portable route is a locally validated release candidate for Windows x64. The portable public download is not available or verified yet, so do not guess a release URL or install a system toolchain as a fallback. Until it lands, the source-build route in [Installation](#installation) below is the way in — every command the agent runs there, you can run too.
+**Status, honestly:** the portable Windows x64 build is published as a public alpha prerelease: [**Veltris Studio v0.1.0-alpha.1-p1rc1**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1). Download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) from that release only, and verify the SHA-256 hashes in [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt) before running anything. The installer is **not code-signed**, so Windows SmartScreen may warn on first run — that warning is expected for an unsigned alpha build; do not disable SmartScreen or any other security protection, and only run the installer if its hash matches exactly (`48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`). This is an early alpha: Windows x64 only, local CPU rendering, production GPU rendering still in development, and an independent clean-machine install test has not yet been run. The source-build route in [Installation](#installation) below remains available too.
 
 ## Gallery
 
@@ -151,7 +151,7 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 ### Current limitations
 
-- This is a **source alpha** (`v0.1.0-alpha.1`). The reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. Linux, macOS and Windows MSVC are intended but **not verified** yet.
+- This is an **early public alpha** (`v0.1.0-alpha.1`; portable prerelease [`v0.1.0-alpha.1-p1rc1`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1) for **Windows x64** only, unsigned installer). The source reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. Linux, macOS, Windows ARM and Windows MSVC are intended but **not verified** yet.
 - Thin edges can shimmer; low-sample optical shots can be noisy. Inspect frames in motion, not just a single still.
 - Character posing and contact remain experimental. Check feet, grips and clothing from more than one view.
 - Exported material fidelity varies by reader. Keep the native project; a valid GLB does not guarantee the same result in every editor.
@@ -161,7 +161,9 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 ### Installation
 
-From a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
+**Portable (Windows x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe) (115,386,368 bytes, SHA-256 `48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip) (60,751,718 bytes, SHA-256 `cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) from the [v0.1.0-alpha.1-p1rc1 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1), verify the hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt), then follow the [portable quick start](docs/portable-quick-start.md). The installer is unsigned, so SmartScreen may warn; do not disable any security protection. Standard user account, no elevation, no PATH changes, and no Git, Bun, Node, Rust, compiler, SDK or Blender needed — the runtime and native worker are bundled.
+
+**From source:** from a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
 
 ```sh
 bun --no-env-file run setup --check

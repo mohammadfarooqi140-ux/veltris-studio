@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "product": "veltris-studio",
-  "status": "local-release-candidate",
-  "publicPortableDownloadVerified": false,
+  "status": "public-alpha-prerelease",
+  "publicPortableDownloadVerified": true,
   "repository": "https://github.com/mohammadfarooqi140-ux/veltris-studio",
   "officialReleases": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases",
   "target": "windows-x64",
@@ -11,7 +11,6 @@
   "bootstrap": {
     "kind": "compiled-windows-x64",
     "sourcePath": "tools/install-portable.ts",
-    "fixtureFile": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
     "arguments": [
       "--record",
       "<trusted-release-record>",
@@ -25,28 +24,12 @@
     "stdout": "one JSON record",
     "privileges": "standard-user",
     "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
-    "conditionalSourceAlternative": "tools/install-portable.ps1"
-  },
-  "fixture": {
-    "required": [
-      "trusted bootstrap",
-      "trusted release record",
-      "matching ZIP"
-    ],
-    "publicAssetUrl": null,
-    "verifyBeforeExecution": [
-      "bootstrap.size",
-      "bootstrap.sha256",
-      "product",
-      "version",
-      "target",
-      "asset.name",
-      "asset.size",
-      "asset.sha256"
-    ],
-    "archiveFile": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
-    "releaseRecordFile": "portable-release.json",
-    "trustFile": "Fixture trust.json"
+    "conditionalSourceAlternative": "tools/install-portable.ps1",
+    "file": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+    "size": 115386368,
+    "sha256": "48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919",
+    "signed": false
   },
   "launch": {
     "file": "veltris.cmd",
@@ -84,5 +67,56 @@
   "releaseIdentity": {
     "version": "0.1.0-alpha.1-p1rc1",
     "engineRelease": "0.1.0-alpha.1"
+  },
+  "independentInstallTestVerified": false,
+  "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+  "release": {
+    "tag": "v0.1.0-alpha.1-p1rc1",
+    "prerelease": true,
+    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+    "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+    "required": [
+      "trusted bootstrap",
+      "trusted release record",
+      "matching ZIP"
+    ],
+    "verifyBeforeExecution": [
+      "bootstrap.size",
+      "bootstrap.sha256",
+      "product",
+      "version",
+      "target",
+      "asset.name",
+      "asset.size",
+      "asset.sha256"
+    ],
+    "assets": {
+      "installer": {
+        "name": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+        "size": 115386368,
+        "sha256": "48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919"
+      },
+      "archive": {
+        "name": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+        "size": 60751718,
+        "sha256": "cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25"
+      },
+      "releaseRecord": {
+        "name": "portable-release.json",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json",
+        "size": 719,
+        "sha256": "d155982e6a754a18ce40f3f89e3bc93a4c32fe5372dc7164abc5916637731f3c"
+      },
+      "checksums": {
+        "name": "SHA256SUMS.txt",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt",
+        "size": 323,
+        "sha256": "feeb78cbb167bfdc80fc887295cd0bc56cef45f4444689ce502c95d114b33ce8"
+      }
+    },
+    "archiveFile": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+    "releaseRecordFile": "portable-release.json"
   }
 }

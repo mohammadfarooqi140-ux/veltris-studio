@@ -4,7 +4,7 @@ Use the headless engine to turn a brief into **editable objects and measured cha
 
 ## First session
 
-For a first-time Windows x64 visitor explicitly asking to install and render The Lantern Isle, follow the [portable candidate quick start](docs/portable-quick-start.md) and verify the release before execution. The public portable download is pending; never guess an asset URL. The steps below are the separate source workflow.
+For a first-time Windows x64 visitor explicitly asking to install and render The Lantern Isle, follow the [portable quick start](docs/portable-quick-start.md) and verify the release before execution. The public portable prerelease is [v0.1.0-alpha.1-p1rc1](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1); download only its exact assets from that release and verify their SHA-256 hashes before running anything — never guess an asset URL or use a mirror. The installer is unsigned; never disable SmartScreen or any security protection to run it. The steps below are the separate source workflow.
 
 On first use, complete the setup and version checks below. Unless the operator specified a profile, run `bun --no-env-file tools/auto-plan.ts` and submit its output as the first JSONL command in your working CLI session. For the TypeScript engine use the same command object. Verify the returned mode and policy with `compute_status` in that same process. Profiles are process-local. Recheck when restarting. Never overwrite an explicit choice.
 

@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "product": "veltris-studio",
+  "status": "local-release-candidate",
+  "publicPortableDownloadVerified": false,
+  "repository": "https://github.com/mohammadfarooqi140-ux/veltris-studio",
+  "officialReleases": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases",
+  "target": "windows-x64",
+  "guide": "portable-quick-start.md",
+  "buildRecipe": "portable-build.md",
+  "bootstrap": {
+    "kind": "compiled-windows-x64",
+    "sourcePath": "tools/install-portable.ts",
+    "fixtureFile": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+    "arguments": [
+      "--record",
+      "<trusted-release-record>",
+      "--archive",
+      "<matching-local-zip>",
+      "--install-root",
+      "<writable-per-user-root>",
+      "--output",
+      "<new-project-directory>"
+    ],
+    "stdout": "one JSON record",
+    "privileges": "standard-user",
+    "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
+    "conditionalSourceAlternative": "tools/install-portable.ps1"
+  },
+  "fixture": {
+    "required": [
+      "trusted bootstrap",
+      "trusted release record",
+      "matching ZIP"
+    ],
+    "publicAssetUrl": null,
+    "verifyBeforeExecution": [
+      "bootstrap.size",
+      "bootstrap.sha256",
+      "product",
+      "version",
+      "target",
+      "asset.name",
+      "asset.size",
+      "asset.sha256"
+    ],
+    "archiveFile": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+    "releaseRecordFile": "portable-release.json",
+    "trustFile": "Fixture trust.json"
+  },
+  "launch": {
+    "file": "veltris.cmd",
+    "first": [
+      "first",
+      "--output",
+      "<new-project-directory>"
+    ],
+    "edit": [
+      "edit",
+      "--project",
+      "<saved-project>",
+      "--output",
+      "<new-edit-directory>"
+    ],
+    "version": [
+      "version"
+    ],
+    "profiles": [
+      "auto",
+      "cpu"
+    ],
+    "outputs": [
+      "Lantern Isle.veltris.json",
+      "Lantern Isle.png",
+      "Lantern Isle.glb",
+      "receipt.json"
+    ],
+    "editIds": [
+      "lantern-isle-roof",
+      "lantern-isle-tree-west"
+    ]
+  },
+  "visitorPrompt": "Install Veltris Studio locally from the official repository https://github.com/mohammadfarooqi140-ux/veltris-studio using its verified portable quick start. Make my first editable 3D scene: a floating island with a cottage, trees and a stone path. Show me the render and hand back the native project and GLB. Verify the files reopen and leave my existing work intact.",
+  "releaseIdentity": {
+    "version": "0.1.0-alpha.1-p1rc1",
+    "engineRelease": "0.1.0-alpha.1"
+  }
+}

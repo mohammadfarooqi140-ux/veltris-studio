@@ -1,0 +1,32 @@
+# Veltris Studio documentation
+
+Start with the [README](../README.md) for the one-prompt path and the gallery.
+This index is for going deeper.
+
+## Use it
+
+| Guide | Covers |
+| --- | --- |
+| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 route, release-candidate status |
+| [Portable build](portable-build.md) | How the portable package is built and verified |
+| [Setup](setup.md) | Toolchains, install modes, offline/cached builds, validation, removal |
+| [Agent guide](../AGENTS.md) | Operator rules a coding agent follows in this repository |
+| [Agent quickstart](agent/quickstart.md) | The hinged-case walkthrough, step by step |
+| [Copyable requests](agent/requests.md) | Three worked briefs to adapt |
+| [CLI reference](cli.md) | Invocation, discovery, safe editing, output and failure rules |
+| [TypeScript API](api.md) | Engine class, wire format, procedural rebuilds, export choices |
+| [Troubleshooting](troubleshooting.md) | Installation, request, recovery and export problems |
+
+## See what it makes
+
+| Guide | Covers |
+| --- | --- |
+| [Showcase notes](showcase.md) | Scene and rendering notes, diagnostic views, measured timings |
+| [Showcase studies](../examples/showcase091/README.md) | Drift 35, Tidekeeper and Cala as rebuildable editable assets |
+| [The Black Citadel](../examples/black-citadel/README.md) | Native scene and GLB, and what the finished still adds |
+
+## Project
+
+[Release notes](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) ·
+[Contributing](../CONTRIBUTING.md) · [Code of conduct](../CODE_OF_CONDUCT.md) ·
+[Security](../SECURITY.md) · [Licence](../LICENSE)

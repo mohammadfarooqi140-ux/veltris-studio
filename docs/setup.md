@@ -1,5 +1,7 @@
 # Install Veltris Studio from source
 
+For the separate Windows x64 portable candidate, see the [one-prompt quick start](portable-quick-start.md). These source instructions still use the existing toolchain and paperweight smoke test.
+
 Build from source, then use the **JSONL CLI**. It connects directly to a local CPU worker. You do not need a browser, GPU, account, model key, global Veltris install or running service. Allow network access only to acquire tools and locked dependencies if you do not already have them.
 
 ## 1. Choose a toolchain

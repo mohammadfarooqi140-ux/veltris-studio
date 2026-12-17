@@ -16,7 +16,15 @@ test("the portable instructions use the same one-prompt wording and link the pub
   expect(contract.status).toBe("public-alpha-prerelease");
   expect(contract.target).toBe("windows-x64");
   expect(contract.publicPortableDownloadVerified).toBe(true);
-  expect(contract.independentInstallTestVerified).toBe(false);
+  expect(contract.independentInstallTestVerified).toBe(true);
+  expect(contract.independentInstallTest.scope).toBe("isolated-profile");
+  expect(contract.independentInstallTest.pristineCleanMachine).toBe(false);
+  expect(readme).toContain("isolated Windows profile");
+  expect(readme).toContain("not a pristine clean-machine test");
+  expect(docs).toContain("isolated Windows profile");
+  expect(docs).toContain("not a pristine clean-machine test");
+  expect(docs).toContain("veltris-p1-*");
+  expect([readme, docs].join("\n")).not.toContain("has not yet been run");
   expect(contract.release.publicAssetUrl).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1");
   expect(contract.release.assets.installer.url).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe");
   expect(contract.release.assets.installer.sha256).toBe("48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919");

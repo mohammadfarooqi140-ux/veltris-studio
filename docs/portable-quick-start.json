@@ -68,7 +68,14 @@
     "version": "0.1.0-alpha.1-p1rc1",
     "engineRelease": "0.1.0-alpha.1"
   },
-  "independentInstallTestVerified": false,
+  "independentInstallTestVerified": true,
+  "independentInstallTest": {
+    "verified": true,
+    "scope": "isolated-profile",
+    "pristineCleanMachine": false,
+    "date": "2026-12-18",
+    "note": "Independent install test of the published download passed in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used). Not a pristine clean-machine test; that remains unrun."
+  },
   "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
   "release": {
     "tag": "v0.1.0-alpha.1-p1rc1",

@@ -7,7 +7,9 @@
 - [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) (719 bytes, SHA-256 `d155982e6a754a18ce40f3f89e3bc93a4c32fe5372dc7164abc5916637731f3c`)
 - [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt)
 
-The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. Windows x64 only; this is an early alpha with local CPU rendering, and an independent clean-machine install test has not yet been run. Do not use invented assets or unrelated mirrors.
+The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. Windows x64 only; this is an early alpha with local CPU rendering. An independent install test of the published download passed on 18 December 2026 in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used); that is not a pristine clean-machine test, which remains unrun. Do not use invented assets or unrelated mirrors.
+
+**Known issue:** the installer may leave `veltris-p1-*` temporary directories in `%TEMP%` after a successful install. Once no Veltris process is running, they can be deleted manually.
 
 ~~~text
 Install Veltris Studio locally from the official repository https://github.com/mohammadfarooqi140-ux/veltris-studio using its verified portable quick start. Make my first editable 3D scene: a floating island with a cottage, trees and a stone path. Show me the render and hand back the native project and GLB. Verify the files reopen and leave my existing work intact.

@@ -45,6 +45,7 @@ export class Broker {
     this.queue=next.then(()=>{},()=>{});return next;
   }
   close(){this.compute.close();this.core.close();}
+  async closeAndWait(){this.compute.close();await this.core.closeAndWait();}
   status() {
     return {seq:this.seq,project:this.project,dirty:this.dirty,pending:this.pending,corePid:this.core.pid,
       history:this.history,compute:this.compute.status()};

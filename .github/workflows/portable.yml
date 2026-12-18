@@ -1,0 +1,506 @@
+# Portable regression CI: source setup + portable package + clean install.
+#
+# Free GitHub-hosted runners only. This workflow never publishes, releases,
+# uploads artifacts or writes to the repository (permissions: contents: read).
+# The fixture it builds is a CI candidate for verification in-job only; its
+# Runtime-Provenance.md is generated here and must be reviewed by the
+# maintainer before any binary built this way is redistributed.
+# See docs/ci/README.md for scope, pins and known gaps.
+name: Portable (Windows + Ubuntu)
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.4.5"
+  RUST_VERSION: "1.90.0"
+  RUSTUP_TOOLCHAIN: "1.90.0"
+  RUSTUP_AUTO_INSTALL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+  CARGO_PROFILE_RELEASE_STRIP: "true"
+  # Notices are not in this repository (tools/build-portable.ts requires a
+  # --notices directory). They are fetched from pinned upstream tags and
+  # verified against these SHA-256 pins, which match the notices shipped in
+  # the published v0.1.0-alpha.1-p1rc1 Windows install.
+  NOTICE_SHA_BUN_LICENSE: "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd"
+  NOTICE_SHA_LGPL_2_0: "86dc99d7e5060915ab1dfc1378b7dd351c62088bfa74067e8aa1868c6fdba7d8"
+  NOTICE_SHA_LGPL_2_1: "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2"
+  NOTICE_SHA_RUST_COPYRIGHT: "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+  NOTICE_SHA_RUST_LICENSE_APACHE: "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  NOTICE_SHA_RUST_LICENSE_MIT: "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+
+jobs:
+  portable:
+    name: Portable ${{ matrix.target }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            # Published Windows candidate identity. CI rebuilds it for
+            # regression only; nothing here replaces the published assets.
+            portable_version: "0.1.0-alpha.1-p1rc1"
+            bun_asset: "bun-windows-x64.zip"
+            bun_zip_sha256: "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30"
+            bun_binary: "bun.exe"
+            launcher: "veltris.cmd"
+            installer_ext: ".exe"
+          - os: ubuntu-24.04
+            target: linux-x64
+            # Unpublished Linux candidate identity (docs/portable-build.md).
+            portable_version: "0.1.0-alpha.2"
+            bun_asset: "bun-linux-x64.zip"
+            bun_zip_sha256: "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
+            bun_binary: "bun"
+            launcher: "veltris"
+            installer_ext: ""
+    env:
+      TARGET: ${{ matrix.target }}
+      PORTABLE_VERSION: ${{ matrix.portable_version }}
+      # Sibling of the checkout: tools/build-portable.ts refuses --out inside
+      # the project, and tools/finalize-portable.ts requires the bootstrap
+      # under the same parent.
+      FIXTURE_DIR: ${{ github.workspace }}/../veltris-fixture-${{ matrix.target }}
+      NOTICES_DIR: ${{ github.workspace }}/../veltris-notices
+      RUNTIME_DIR: ${{ github.workspace }}/../veltris-runtime
+      INSTALLER_PATH: ${{ github.workspace }}/../veltris-install-${{ matrix.portable_version }}-${{ matrix.target }}${{ matrix.installer_ext }}
+      CLEAN_DIR: ${{ runner.temp }}/veltris-ci-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+          no-cache: true
+          token: ""
+
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc -vV
+          cargo --version
+          bun --version
+
+      # Source route: preflight, full setup (locked deps, native core,
+      # doctor, version, first-scene), then version on its own.
+      # The remap keeps the checkout path out of the native binary, which
+      # tools/build-portable.ts rejects if embedded.
+      - name: Source setup --check
+        run: bun --no-env-file run setup --check
+
+      - name: Source setup
+        env:
+          CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/veltris-src"
+        run: bun --no-env-file run setup
+
+      - name: Source version
+        run: bun --no-env-file run version
+
+      - name: Build native core (explicit)
+        env:
+          CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/veltris-src"
+        shell: bash
+        run: |
+          cargo build --locked --release --manifest-path core/Cargo.toml --target-dir core/target
+          if [ "$TARGET" = "windows-x64" ]; then native="core/target/release/veltris-core.exe"; else native="core/target/release/veltris-core"; fi
+          ls -l "$native"
+          if command -v sha256sum >/dev/null 2>&1; then sha256sum "$native"; fi
+
+      # Pinned Bun runtime for the package: official release ZIP, verified
+      # against both the pin above and upstream SHASUMS256.txt, before the
+      # extracted executable is used for anything.
+      - name: Fetch and verify pinned Bun runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:RUNTIME_DIR | Out-Null
+          $base = "https://github.com/oven-sh/bun/releases/download/bun-v$env:BUN_VERSION"
+          Invoke-WebRequest "$base/${{ matrix.bun_asset }}" -OutFile "$env:RUNTIME_DIR/${{ matrix.bun_asset }}"
+          Invoke-WebRequest "$base/SHASUMS256.txt" -OutFile "$env:RUNTIME_DIR/SHASUMS256.txt"
+          $zipHash = (Get-FileHash "$env:RUNTIME_DIR/${{ matrix.bun_asset }}" -Algorithm SHA256).Hash.ToLower()
+          if ($zipHash -ne '${{ matrix.bun_zip_sha256 }}') { throw "Bun ZIP SHA-256 $zipHash does not match the pinned hash." }
+          $entry = Get-Content "$env:RUNTIME_DIR/SHASUMS256.txt" | Where-Object { $_ -match "\s${{ matrix.bun_asset }}$" }
+          if (-not $entry -or $entry.Split()[0] -ne $zipHash) { throw "Bun ZIP does not match upstream SHASUMS256.txt." }
+          Expand-Archive "$env:RUNTIME_DIR/${{ matrix.bun_asset }}" -DestinationPath $env:RUNTIME_DIR -Force
+          $bunExe = Get-ChildItem $env:RUNTIME_DIR -Recurse -Filter '${{ matrix.bun_binary }}' | Select-Object -First 1
+          if (-not $bunExe) { throw "Bun executable not found in the verified ZIP." }
+          $version = (& $bunExe.FullName --version).Trim()
+          if ($version -ne $env:BUN_VERSION) { throw "Expected Bun $env:BUN_VERSION, got $version." }
+          $bunSha = (Get-FileHash $bunExe.FullName -Algorithm SHA256).Hash.ToLower()
+          "BUN_RUNTIME=$($bunExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BUN_RUNTIME_SHA256=$bunSha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Verified Bun $version runtime $($bunExe.FullName) sha256=$bunSha"
+
+      - name: Fetch and verify pinned Bun runtime (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNTIME_DIR"
+          base="https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION"
+          curl -fsSL "$base/${{ matrix.bun_asset }}" -o "$RUNTIME_DIR/${{ matrix.bun_asset }}"
+          curl -fsSL "$base/SHASUMS256.txt" -o "$RUNTIME_DIR/SHASUMS256.txt"
+          echo "${{ matrix.bun_zip_sha256 }}  $RUNTIME_DIR/${{ matrix.bun_asset }}" | sha256sum --check --strict -
+          grep -E "\s${{ matrix.bun_asset }}$" "$RUNTIME_DIR/SHASUMS256.txt" | sed "s|${{ matrix.bun_asset }}|$RUNTIME_DIR/${{ matrix.bun_asset }}|" | sha256sum --check --strict -
+          unzip -q -o "$RUNTIME_DIR/${{ matrix.bun_asset }}" -d "$RUNTIME_DIR"
+          bun_bin="$(find "$RUNTIME_DIR" -type f -name '${{ matrix.bun_binary }}' | head -n 1)"
+          test -n "$bun_bin"
+          chmod +x "$bun_bin"
+          version="$("$bun_bin" --version)"
+          test "$version" = "$BUN_VERSION"
+          bun_sha="$(sha256sum "$bun_bin" | cut -d' ' -f1)"
+          echo "BUN_RUNTIME=$bun_bin" >> "$GITHUB_ENV"
+          echo "BUN_RUNTIME_SHA256=$bun_sha" >> "$GITHUB_ENV"
+          echo "Verified Bun $version runtime $bun_bin sha256=$bun_sha"
+
+      # Notices directory for build-portable.ts --notices: six upstream files
+      # fetched from pinned tags and hash-verified, plus a generated
+      # Runtime-Provenance.md. The generated provenance makes this a CI
+      # candidate only; it is not a reviewed redistribution notice.
+      - name: Fetch pinned notices and generate provenance (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:NOTICES_DIR | Out-Null
+          $files = @(
+            @('Bun-LICENSE.md', 'https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.5/LICENSE.md', $env:NOTICE_SHA_BUN_LICENSE),
+            @('LGPL-2.0.txt', 'https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/LGPL-2.0-only.txt', $env:NOTICE_SHA_LGPL_2_0),
+            @('LGPL-2.1.txt', 'https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/LGPL-2.1-only.txt', $env:NOTICE_SHA_LGPL_2_1),
+            @('Rust-COPYRIGHT.txt', 'https://raw.githubusercontent.com/rust-lang/rust/1.90.0/COPYRIGHT', $env:NOTICE_SHA_RUST_COPYRIGHT),
+            @('Rust-LICENSE-APACHE.txt', 'https://raw.githubusercontent.com/rust-lang/rust/1.90.0/LICENSE-APACHE', $env:NOTICE_SHA_RUST_LICENSE_APACHE),
+            @('Rust-LICENSE-MIT.txt', 'https://raw.githubusercontent.com/rust-lang/rust/1.90.0/LICENSE-MIT', $env:NOTICE_SHA_RUST_LICENSE_MIT)
+          )
+          foreach ($f in $files) {
+            Invoke-WebRequest $f[1] -OutFile "$env:NOTICES_DIR/$($f[0])"
+            $hash = (Get-FileHash "$env:NOTICES_DIR/$($f[0])" -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $f[2]) { throw "Notice $($f[0]) SHA-256 $hash does not match its pin." }
+            Write-Host "Notice $($f[0]) sha256=$hash (pinned, matches published install)"
+          }
+          $hostTriple = (rustc -vV | Select-String '^host:').ToString().Split()[1]
+          $provenance = @"
+          Portable $env:TARGET CI candidate runtime notice
+          ================================================
+
+          Veltris keeps the unmodified upstream Bun $env:BUN_VERSION executable as a separate process. The launcher is editable and the runtime can be replaced for relinking or debugging; Veltris itself does not link JavaScriptCore. Bun's upstream source, full third-party inventory, and relinking instructions are available at:
+          - https://github.com/oven-sh/bun/tree/bun-v$env:BUN_VERSION
+          - https://github.com/oven-sh/bun/blob/bun-v$env:BUN_VERSION/LICENSE.md
+          - https://github.com/oven-sh/bun/blob/bun-v$env:BUN_VERSION/scripts/build/deps/webkit.ts
+          - https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5
+
+          Matching Bun license and LGPL text copies are included in this folder. The installer, when provided, is a separate compiled Bun script whose complete TypeScript source is in tools/install-portable.ts; it uses the same referenced upstream runtime/relink path unless expressly recorded otherwise. This candidate was built by GitHub Actions CI from source commit $env:GITHUB_SHA for in-job verification only; it is unpublished, and before public redistribution the maintainer must review the actual source/offer arrangements and ensure the required source and relinking materials are accessible. No publisher signing is asserted.
+
+          The native Veltris worker was built with Rust $env:RUST_VERSION ($hostTriple) on a GitHub-hosted runner; compiler and linker tools are excluded. Rust notices are included; upstream source is https://github.com/rust-lang/rust/tree/$env:RUST_VERSION . Refer to core/licenses and THIRD_PARTY_NOTICES for the native resolver dependency licenses and to the included Three MIT notices for the installed 0.160.0 JS subset. Per-build runtime and worker digests are in the local distribution receipt.
+          "@
+          Set-Content -Path "$env:NOTICES_DIR/Runtime-Provenance.md" -Value $provenance -Encoding utf8
+          Get-ChildItem $env:NOTICES_DIR | Select-Object Name, Length
+
+      - name: Fetch pinned notices and generate provenance (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NOTICES_DIR"
+          fetch() {
+            curl -fsSL "$2" -o "$NOTICES_DIR/$1"
+            echo "$3  $NOTICES_DIR/$1" | sha256sum --check --strict -
+          }
+          fetch Bun-LICENSE.md https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.5/LICENSE.md "$NOTICE_SHA_BUN_LICENSE"
+          fetch LGPL-2.0.txt https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/LGPL-2.0-only.txt "$NOTICE_SHA_LGPL_2_0"
+          fetch LGPL-2.1.txt https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/LGPL-2.1-only.txt "$NOTICE_SHA_LGPL_2_1"
+          fetch Rust-COPYRIGHT.txt https://raw.githubusercontent.com/rust-lang/rust/1.90.0/COPYRIGHT "$NOTICE_SHA_RUST_COPYRIGHT"
+          fetch Rust-LICENSE-APACHE.txt https://raw.githubusercontent.com/rust-lang/rust/1.90.0/LICENSE-APACHE "$NOTICE_SHA_RUST_LICENSE_APACHE"
+          fetch Rust-LICENSE-MIT.txt https://raw.githubusercontent.com/rust-lang/rust/1.90.0/LICENSE-MIT "$NOTICE_SHA_RUST_LICENSE_MIT"
+          host_triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cat > "$NOTICES_DIR/Runtime-Provenance.md" <<EOF
+          Portable $TARGET CI candidate runtime notice
+          ================================================
+
+          Veltris keeps the unmodified upstream Bun $BUN_VERSION executable as a separate process. The launcher is editable and the runtime can be replaced for relinking or debugging; Veltris itself does not link JavaScriptCore. Bun's upstream source, full third-party inventory, and relinking instructions are available at:
+          - https://github.com/oven-sh/bun/tree/bun-v$BUN_VERSION
+          - https://github.com/oven-sh/bun/blob/bun-v$BUN_VERSION/LICENSE.md
+          - https://github.com/oven-sh/bun/blob/bun-v$BUN_VERSION/scripts/build/deps/webkit.ts
+          - https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5
+
+          Matching Bun license and LGPL text copies are included in this folder. The installer, when provided, is a separate compiled Bun script whose complete TypeScript source is in tools/install-portable.ts; it uses the same referenced upstream runtime/relink path unless expressly recorded otherwise. This candidate was built by GitHub Actions CI from source commit $GITHUB_SHA for in-job verification only; it is unpublished, and before public redistribution the maintainer must review the actual source/offer arrangements and ensure the required source and relinking materials are accessible. No publisher signing is asserted.
+
+          The native Veltris worker was built with Rust $RUST_VERSION ($host_triple) on a GitHub-hosted runner; compiler and linker tools are excluded. Rust notices are included; upstream source is https://github.com/rust-lang/rust/tree/$RUST_VERSION . Refer to core/licenses and THIRD_PARTY_NOTICES for the native resolver dependency licenses and to the included Three MIT notices for the installed 0.160.0 JS subset. Per-build runtime and worker digests are in the local distribution receipt.
+          EOF
+          ls -l "$NOTICES_DIR"
+
+      - name: Compile installer bootstrap with verified Bun
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --no-env-file --no-install build ./tools/install-portable.ts --compile --root . \
+            --sourcemap=none --minify-whitespace \
+            --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
+            --no-compile-autoload-tsconfig --no-compile-autoload-package-json \
+            "--compile-executable-path=$BUN_RUNTIME" \
+            "--outfile=$INSTALLER_PATH"
+          if [ "$TARGET" = "linux-x64" ]; then chmod +x "$INSTALLER_PATH"; fi
+          ls -l "$INSTALLER_PATH"
+
+      - name: Build portable package
+        shell: bash
+        env:
+          VELTRIS_PORTABLE_VERSION: ${{ matrix.portable_version }}
+        run: |
+          set -euo pipefail
+          bun --no-env-file --no-install tools/build-portable.ts \
+            --bun "$BUN_RUNTIME" --bun-sha256 "$BUN_RUNTIME_SHA256" \
+            --notices "$NOTICES_DIR" --out "$FIXTURE_DIR"
+          ls -l "$FIXTURE_DIR"
+
+      - name: Finalize portable record
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --no-env-file --no-install tools/finalize-portable.ts "$FIXTURE_DIR" "$INSTALLER_PATH"
+          cat "$FIXTURE_DIR/portable-release.json"
+
+      # Verify the built artifacts against the finalized record before
+      # anything is installed: archive, installer, manifest, notices.
+      - name: Verify fixture artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $record = Get-Content "$env:FIXTURE_DIR/portable-release.json" -Raw | ConvertFrom-Json
+          if ($record.target -ne $env:TARGET -or $record.version -ne $env:PORTABLE_VERSION) { throw "Record identity mismatch." }
+          $archive = Join-Path $env:FIXTURE_DIR $record.asset.name
+          $archiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if ($archiveHash -ne $record.asset.sha256 -or (Get-Item $archive).Length -ne $record.asset.size) { throw "Archive does not match the record." }
+          $installer = Join-Path $env:FIXTURE_DIR $record.bootstrap.name
+          $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          if ($installerHash -ne $record.bootstrap.sha256 -or (Get-Item $installer).Length -ne $record.bootstrap.size) { throw "Installer does not match the record." }
+          $manifestHash = (Get-FileHash "$env:FIXTURE_DIR/stage/release-files.json" -Algorithm SHA256).Hash.ToLower()
+          if ($manifestHash -ne $record.manifestSha256) { throw "Manifest does not match the record." }
+          foreach ($n in @('Bun-LICENSE.md','LGPL-2.0.txt','LGPL-2.1.txt','Rust-COPYRIGHT.txt','Rust-LICENSE-APACHE.txt','Rust-LICENSE-MIT.txt','Runtime-Provenance.md')) {
+            if (-not (Test-Path "$env:FIXTURE_DIR/stage/licenses/$n")) { throw "Packaged notice missing: $n" }
+          }
+          "ARCHIVE_PATH=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "FINAL_INSTALLER=$installer" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          @(
+            "### Portable fixture $env:TARGET (CI candidate, not published)",
+            "- Archive: $($record.asset.name) ($($record.asset.size) bytes, sha256 $archiveHash)",
+            "- Installer: $($record.bootstrap.name) ($($record.bootstrap.size) bytes, sha256 $installerHash)",
+            "- Manifest sha256: $manifestHash"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "Fixture verified: archive, installer, manifest and 7 notices match the record."
+
+      - name: Verify fixture artifacts (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          fixture = pathlib.Path(os.environ["FIXTURE_DIR"])
+          record = json.loads((fixture / "portable-release.json").read_text())
+          assert record["target"] == os.environ["TARGET"], record
+          assert record["version"] == os.environ["PORTABLE_VERSION"], record
+          def check(path, size, sha):
+              data = path.read_bytes()
+              assert len(data) == size, (path, len(data), size)
+              assert hashlib.sha256(data).hexdigest() == sha, path
+              return hashlib.sha256(data).hexdigest()
+          archive = fixture / record["asset"]["name"]
+          archive_hash = check(archive, record["asset"]["size"], record["asset"]["sha256"])
+          installer = fixture / record["bootstrap"]["name"]
+          installer_hash = check(installer, record["bootstrap"]["size"], record["bootstrap"]["sha256"])
+          manifest = fixture / "stage" / "release-files.json"
+          manifest_hash = hashlib.sha256(manifest.read_bytes()).hexdigest()
+          assert manifest_hash == record["manifestSha256"]
+          for name in ["Bun-LICENSE.md","LGPL-2.0.txt","LGPL-2.1.txt","Rust-COPYRIGHT.txt","Rust-LICENSE-APACHE.txt","Rust-LICENSE-MIT.txt","Runtime-Provenance.md"]:
+              assert (fixture / "stage" / "licenses" / name).is_file(), name
+          with open(os.environ["GITHUB_ENV"], "a") as fh:
+              fh.write(f"ARCHIVE_PATH={archive}\nFINAL_INSTALLER={installer}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(f"### Portable fixture {record['target']} (CI candidate, not published)\n")
+              fh.write(f"- Archive: {record['asset']['name']} ({record['asset']['size']} bytes, sha256 {archive_hash})\n")
+              fh.write(f"- Installer: {record['bootstrap']['name']} ({record['bootstrap']['size']} bytes, sha256 {installer_hash})\n")
+              fh.write(f"- Manifest sha256: {manifest_hash}\n")
+          print("Fixture verified: archive, installer, manifest and 7 notices match the record.")
+          PY
+
+      # Clean install into a fresh temp root with the toolchain stripped from
+      # PATH. The installer also runs the first scene (--output), so this
+      # covers install + first; version and edit run through the installed
+      # launcher in the next steps, under the same stripped PATH.
+      - name: Install into clean temp, stripped PATH, first scene (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path "$env:CLEAN_DIR/home", "$env:CLEAN_DIR/tmp" | Out-Null
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:HOME = "$env:CLEAN_DIR/home"; $env:USERPROFILE = "$env:CLEAN_DIR/home"
+          $env:TEMP = "$env:CLEAN_DIR/tmp"; $env:TMP = "$env:CLEAN_DIR/tmp"
+          foreach ($t in @('bun','cargo','rustc','git','node')) {
+            if (Get-Command $t -ErrorAction SilentlyContinue) { throw "Toolchain still on stripped PATH: $t" }
+          }
+          Write-Host "Stripped PATH verified: no bun/cargo/rustc/git/node."
+          $out = & $env:FINAL_INSTALLER --record "$env:FIXTURE_DIR/portable-release.json" --archive $env:ARCHIVE_PATH --install-root "$env:CLEAN_DIR/install" --output "$env:CLEAN_DIR/first" --profile cpu
+          if ($LASTEXITCODE -ne 0) { throw "Installer failed with exit $LASTEXITCODE" }
+          Write-Host $out
+          $result = $out | ConvertFrom-Json
+          if (-not $result.ok -or $result.reused -or -not $result.scene.ok) { throw "Installer did not report a fresh successful install + first scene." }
+          "INSTALL_PATH=$($result.installPath)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install into clean temp, stripped PATH, first scene (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$CLEAN_DIR/home" "$CLEAN_DIR/tmp"
+          export PATH="/usr/bin:/bin"
+          export HOME="$CLEAN_DIR/home" TMPDIR="$CLEAN_DIR/tmp" TEMP="$CLEAN_DIR/tmp" TMP="$CLEAN_DIR/tmp"
+          for t in bun cargo rustc; do
+            if command -v "$t" >/dev/null 2>&1; then echo "Toolchain still on stripped PATH: $t" >&2; exit 1; fi
+          done
+          echo "Stripped PATH verified: no bun/cargo/rustc (system coreutils only)."
+          "$FINAL_INSTALLER" --record "$FIXTURE_DIR/portable-release.json" --archive "$ARCHIVE_PATH" \
+            --install-root "$CLEAN_DIR/install" --output "$CLEAN_DIR/first" --profile cpu \
+            > "$CLEAN_DIR/installer.json"
+          cat "$CLEAN_DIR/installer.json"
+          python3 - <<'PY'
+          import json, os
+          result = json.load(open(os.path.join(os.environ["CLEAN_DIR"], "installer.json")))
+          assert result["ok"] and not result["reused"] and result["scene"]["ok"], result
+          with open(os.environ["GITHUB_ENV"], "a") as fh:
+              fh.write(f"INSTALL_PATH={result['installPath']}\n")
+          print("Fresh install + first scene ok:", result["installPath"])
+          PY
+
+      - name: Launcher version + edit, stripped PATH, original untouched (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:HOME = "$env:CLEAN_DIR/home"; $env:USERPROFILE = "$env:CLEAN_DIR/home"
+          $env:TEMP = "$env:CLEAN_DIR/tmp"; $env:TMP = "$env:CLEAN_DIR/tmp"
+          $launcher = Join-Path $env:INSTALL_PATH '${{ matrix.launcher }}'
+          $v = (& $launcher version) | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $v.ok -or -not $v.native.reachable) { throw "Launcher version failed." }
+          Write-Host "Launcher version ok: $($v.version) $($v.protocol) native reachable."
+          $project = "$env:CLEAN_DIR/first/Lantern Isle.veltris.json"
+          $before = (Get-FileHash $project -Algorithm SHA256).Hash.ToLower()
+          $e = (& $launcher edit --project $project --output "$env:CLEAN_DIR/edit" --profile cpu) | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $e.ok) { throw "Launcher edit failed." }
+          $after = (Get-FileHash $project -Algorithm SHA256).Hash.ToLower()
+          if ($before -ne $after) { throw "Edit modified the original project." }
+          if ($e.edit.sourceSha256 -ne $before -or -not $e.edit.unrelatedGeometryPreserved) { throw "Edit proof mismatch." }
+          Write-Host "Launcher edit ok; original project sha256 unchanged: $before"
+
+      - name: Launcher version + edit, stripped PATH, original untouched (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:/bin"
+          export HOME="$CLEAN_DIR/home" TMPDIR="$CLEAN_DIR/tmp" TEMP="$CLEAN_DIR/tmp" TMP="$CLEAN_DIR/tmp"
+          launcher="$INSTALL_PATH/${{ matrix.launcher }}"
+          "$launcher" version > "$CLEAN_DIR/version.json"
+          cat "$CLEAN_DIR/version.json"
+          project="$CLEAN_DIR/first/Lantern Isle.veltris.json"
+          before="$(sha256sum "$project" | cut -d' ' -f1)"
+          "$launcher" edit --project "$project" --output "$CLEAN_DIR/edit" --profile cpu > "$CLEAN_DIR/edit.json"
+          cat "$CLEAN_DIR/edit.json"
+          after="$(sha256sum "$project" | cut -d' ' -f1)"
+          test "$before" = "$after"
+          BEFORE="$before" python3 - <<'PY'
+          import json, os
+          v = json.load(open(os.path.join(os.environ["CLEAN_DIR"], "version.json")))
+          assert v["ok"] and v["native"]["reachable"], v
+          e = json.load(open(os.path.join(os.environ["CLEAN_DIR"], "edit.json")))
+          assert e["ok"] and e["edit"]["sourceSha256"] == os.environ["BEFORE"], e
+          assert e["edit"]["unrelatedGeometryPreserved"], e
+          print("Launcher version + edit ok; original project sha256 unchanged:", os.environ["BEFORE"])
+          PY
+
+      # Artifact verification for both scenes: PNG signature/dimensions,
+      # editable project contents, GLB header/length, receipt claims.
+      - name: Verify first + edit artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($label in @('first','edit')) {
+            $dir = "$env:CLEAN_DIR/$label"
+            foreach ($name in @('Lantern Isle.veltris.json','Lantern Isle.png','Lantern Isle.glb','receipt.json')) {
+              $p = Join-Path $dir $name
+              if (-not (Test-Path $p) -or (Get-Item $p).Length -eq 0) { throw "Missing or empty artifact: $p" }
+              Write-Host "ARTIFACT $label $name bytes=$((Get-Item $p).Length) sha256=$((Get-FileHash $p -Algorithm SHA256).Hash.ToLower())"
+            }
+            $png = [IO.File]::ReadAllBytes((Join-Path $dir 'Lantern Isle.png'))
+            $sig = ($png[0..7] | ForEach-Object { $_.ToString('x2') }) -join ''
+            $w = [BitConverter]::ToUInt32(@($png[19],$png[18],$png[17],$png[16]),0)
+            $h = [BitConverter]::ToUInt32(@($png[23],$png[22],$png[21],$png[20]),0)
+            if ($sig -ne '89504e470d0a1a0a' -or $w -ne 640 -or $h -ne 360) { throw "PNG check failed for $label ($sig ${w}x${h})." }
+            $scene = Get-Content (Join-Path $dir 'Lantern Isle.veltris.json') -Raw | ConvertFrom-Json
+            $s = if ($scene.scene) { $scene.scene } else { $scene }
+            $ids = @($s.objects | ForEach-Object { $_.id })
+            foreach ($id in @('lantern-isle-roof','lantern-isle-tree-west','lantern-isle-camera')) {
+              if ($ids -notcontains $id) { throw "Project $label is missing $id." }
+            }
+            $glb = [IO.File]::ReadAllBytes((Join-Path $dir 'Lantern Isle.glb'))
+            if ([Text.Encoding]::ASCII.GetString($glb[0..3]) -ne 'glTF' -or [BitConverter]::ToUInt32($glb,4) -ne 2 -or [BitConverter]::ToUInt32($glb,8) -ne $glb.Length) { throw "GLB check failed for $label." }
+            $receipt = Get-Content (Join-Path $dir 'receipt.json') -Raw | ConvertFrom-Json
+            if (-not $receipt.ok -or -not $receipt.glbValidation.selfContained -or -not $receipt.native.reopened) { throw "Receipt check failed for $label." }
+            Write-Host "VERIFIED $label PNG 640x360, project $($s.objects.Count) objects, GLB v2 $($glb.Length) bytes, receipt ok/reopened/self-contained."
+          }
+
+      - name: Verify first + edit artifacts (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, struct
+          clean = pathlib.Path(os.environ["CLEAN_DIR"])
+          for label in ["first", "edit"]:
+              folder = clean / label
+              for name in ["Lantern Isle.veltris.json", "Lantern Isle.png", "Lantern Isle.glb", "receipt.json"]:
+                  path = folder / name
+                  data = path.read_bytes()
+                  assert data, path
+                  print(f"ARTIFACT {label} {name} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
+              png = (folder / "Lantern Isle.png").read_bytes()
+              assert png[:8] == bytes.fromhex("89504e470d0a1a0a"), label
+              width, height = struct.unpack(">II", png[16:24])
+              assert (width, height) == (640, 360), (label, width, height)
+              scene = json.loads((folder / "Lantern Isle.veltris.json").read_text())
+              scene = scene.get("scene", scene)
+              ids = {o["id"] for o in scene["objects"]}
+              assert {"lantern-isle-roof", "lantern-isle-tree-west", "lantern-isle-camera"} <= ids, label
+              glb = (folder / "Lantern Isle.glb").read_bytes()
+              assert glb[:4] == b"glTF" and struct.unpack("<I", glb[4:8])[0] == 2, label
+              assert struct.unpack("<I", glb[8:12])[0] == len(glb), label
+              receipt = json.loads((folder / "receipt.json").read_text())
+              assert receipt["ok"] and receipt["glbValidation"]["selfContained"] and receipt["native"]["reopened"], label
+              print(f"VERIFIED {label} PNG 640x360, project {len(scene['objects'])} objects, GLB v2 {len(glb)} bytes, receipt ok/reopened/self-contained.")
+          PY
+
+      - name: Guard tracked sources
+        shell: bash
+        run: git diff --exit-code --quiet HEAD --

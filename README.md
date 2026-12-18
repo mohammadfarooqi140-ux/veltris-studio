@@ -28,7 +28,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache 2.0">
   <img src="https://img.shields.io/badge/version-v0.1.0--alpha.1-orange" alt="Version: v0.1.0-alpha.1">
-  <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20source-lightgrey" alt="Platforms: Windows x64 portable and source; Linux verified from source">
+  <img src="https://img.shields.io/badge/platform-Windows%20x64%20portable%20%7C%20Linux%20portable%20candidate-lightgrey" alt="Platforms: Windows x64 portable published; Ubuntu 24.04 x64 portable candidate under verification; Linux verified from source">
 </p>
 
 <p align="center">
@@ -48,14 +48,14 @@ Install Veltris Studio locally from the official repository https://github.com/m
 ```
 
 1. **Copy the prompt** above.
-2. **Paste it into your coding agent.** It follows the [portable quick start](docs/portable-quick-start.md) ([machine-readable entry](docs/portable-quick-start.json)) — the supported Windows x64 route.
+2. **Paste it into your coding agent.** It detects the platform first, then follows the [portable quick start](docs/portable-quick-start.md) ([machine-readable entry](docs/portable-quick-start.json)) — Windows x64 is the published route; an Ubuntu 24.04 x64 portable candidate is under verification (not yet published), and macOS/ARM stop with an explanation instead of a source-build detour.
 3. **Create your first editable 3D scene** — the Lantern Isle below: a floating island with a cottage, trees and a stone path, handed back as a render, a native project you can keep editing, and a GLB, verified by reopening.
 
 ![The Lantern Isle: a floating island with a cottage, warm windows, trees and a stone path with a lantern, rendered at dusk](assets/readme/first-scene-preview.png)
 
 *The Lantern Isle, the actual first-run scene (640 × 360 native shading with a procedural dusk background). Its source is in [`examples/lantern-isle.ts`](examples/lantern-isle.ts).*
 
-**Status, honestly:** the portable Windows x64 build is published as a public alpha prerelease: [**Veltris Studio v0.1.0-alpha.1-p1rc1**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1). Download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) from that release only, and verify the SHA-256 hashes in [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt) before running anything. The installer is **not code-signed**, so Windows SmartScreen may warn on first run — that warning is expected for an unsigned alpha build; do not disable SmartScreen or any other security protection, and only run the installer if its hash matches exactly (`48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`). This is an early alpha: the portable package is Windows x64 only, local CPU rendering, production GPU rendering still in development. Linux is verified from source (see [Supported environments](#supported-environments)); a Linux portable package is under development, and macOS is unverified. An independent install test of the published download passed on 18 December 2026 in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used); that is not a pristine clean-machine test, which remains unrun. The source-build route in [Installation](#installation) below remains available too.
+**Status, honestly:** the portable Windows x64 build is published as a public alpha prerelease: [**Veltris Studio v0.1.0-alpha.1-p1rc1**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1). Download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) from that release only, and verify the SHA-256 hashes in [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt) before running anything. The installer is **not code-signed**, so Windows SmartScreen may warn on first run — that warning is expected for an unsigned alpha build; do not disable SmartScreen or any other security protection, and only run the installer if its hash matches exactly (`48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`). This is an early alpha: the portable package is Windows x64 only, local CPU rendering, production GPU rendering still in development. Linux is verified from source (see [Supported environments](#supported-environments)); an Ubuntu 24.04 x64 portable candidate (`0.1.0-alpha.2`) is under verification and **not yet published** — there is no Linux portable download today, and it is not claimed as verified. macOS and ARM are unsupported by the portable route. An independent install test of the published download passed on 18 December 2026 in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used); that is not a pristine clean-machine test, which remains unrun. The source-build route in [Installation](#installation) below remains available too.
 
 ## Gallery
 
@@ -154,7 +154,7 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 ### Current limitations
 
-- This is an **early public alpha** (`v0.1.0-alpha.1`; portable prerelease [`v0.1.0-alpha.1-p1rc1`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1) for **Windows x64** only, unsigned installer). The source reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. **Linux is verified from source** on Ubuntu 24.04.5 LTS x86_64 (see [Supported environments](#supported-environments)); the Linux portable package is under development. macOS, Windows ARM and Windows MSVC are intended but **not verified** yet.
+- This is an **early public alpha** (`v0.1.0-alpha.1`; portable prerelease [`v0.1.0-alpha.1-p1rc1`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1) for **Windows x64** only, unsigned installer). The source reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. **Linux is verified from source** on Ubuntu 24.04.5 LTS x86_64 (see [Supported environments](#supported-environments)); the Ubuntu 24.04 x64 portable candidate (`0.1.0-alpha.2`) is under verification and unpublished, so it is **not verified** yet. macOS, Windows ARM and Windows MSVC are intended but **not verified** yet.
 - Thin edges can shimmer; low-sample optical shots can be noisy. Inspect frames in motion, not just a single still.
 - Character posing and contact remain experimental. Check feet, grips and clothing from more than one view.
 - Exported material fidelity varies by reader. Keep the native project; a valid GLB does not guarantee the same result in every editor.
@@ -165,6 +165,8 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 ### Installation
 
 **Portable (Windows x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe) (115,386,368 bytes, SHA-256 `48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip) (60,751,718 bytes, SHA-256 `cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json) from the [v0.1.0-alpha.1-p1rc1 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1), verify the hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt), then follow the [portable quick start](docs/portable-quick-start.md). The installer is unsigned, so SmartScreen may warn; do not disable any security protection. Standard user account, no elevation, no PATH changes, and no Git, Bun, Node, Rust, compiler, SDK or Blender needed — the runtime and native worker are bundled.
+
+**Portable (Ubuntu 24.04 x64, candidate — not published):** a Linux portable build (`0.1.0-alpha.2`, installer binary `veltris-install-0.1.0-alpha.2-linux-x64` plus a `.tar.gz` archive, no `sudo` and no toolchain) is under verification. It is **not downloadable or verified yet** — do not look for Linux asset links or hashes until the [portable quick start](docs/portable-quick-start.md) flips its `linux-x64` target to published. On Ubuntu today, use the source route below only if you explicitly want it; on macOS or ARM there is no portable route and the agent should stop and say so.
 
 **From source (Windows x64 and Linux):** from a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
 
@@ -258,7 +260,7 @@ Full reference, including export choices and the optional local viewer: [docs/ap
 | Windows x64, portable | **Verified:** published prerelease installer/ZIP, no toolchain; independent install test passed 18 December 2026 in an isolated Windows profile. |
 | Windows x64, GNU toolchain (source) | Reference host: Bun 1.4.5, Rust/Cargo 1.90.0. Fresh project folder with existing tools and package caches. |
 | Linux x86_64 (source) | **Verified 18 December 2026** on Ubuntu 24.04.5 LTS x86_64 (4 cores, 7.8 GiB RAM, Bun 1.4.4, Rust/Cargo 1.90.0, GCC 13.3) at commit `a737e33`: setup completed in 58 s including native compilation, Lantern Isle CPU-rendered in 1.2 s total, editable native project saved and GLB exported. |
-| Linux portable | Under development — the one-prompt portable package remains Windows x64 for now; use the source route above. |
+| Ubuntu 24.04 x64, portable | **Candidate under verification — not published, not verified.** `0.1.0-alpha.2` (installer binary + `.tar.gz`, no `sudo`/toolchain) flips to verified here only after coordinator QA and publication with recorded SHA-256 hashes. Until then the one-prompt portable route is Windows x64; Ubuntu users may explicitly choose the source route above. |
 | Windows x64, MSVC | Intended; not verified here. |
 | macOS | Unverified. |
 
@@ -305,7 +307,7 @@ Root files: `AGENTS.md` is the operator guide for coding agents, `CHANGELOG.md` 
 
 ## Roadmap
 
-Proposed priorities, not a shipping schedule: Linux portable packaging and platform verification beyond the current Windows/Linux-source hosts, a tighter editing loop with clearer recovery, render-quality work on thin edges and optical sampling, and portability checks across Windows, Linux and macOS. A feature counts as supported when someone else can reproduce the result from a clean checkout. Full text: [ROADMAP.md](ROADMAP.md).
+Proposed priorities, not a shipping schedule: publishing the Ubuntu 24.04 x64 portable candidate after verification, and platform verification beyond the current Windows/Linux-source hosts, a tighter editing loop with clearer recovery, render-quality work on thin edges and optical sampling, and portability checks across Windows, Linux and macOS. A feature counts as supported when someone else can reproduce the result from a clean checkout. Full text: [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 

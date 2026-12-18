@@ -1,14 +1,33 @@
 # Security policy
 
-Veltris Studio v0.1.0-alpha.1 is a local development tool, not a security boundary. This alpha has no guaranteed support period or response time.
+Veltris Studio is a local development tool, not a security boundary. It is
+alpha software: there is no guaranteed support period or response time.
+
+## Supported versions
+
+Only the latest published release on the `0.1.0-alpha` line is supported
+(currently the alpha.2 line; alpha.1 and earlier prereleases are not
+supported). Fixes, if made, land in a new alpha release; older alphas are
+not patched.
 
 ## Private reporting
 
-Do **not** put vulnerability details in public issues, pull requests, discussions or examples. In a hosted repository, use **Security → Report a vulnerability** only if that private option is visible. Otherwise use a verified private contact listed by the maintainers. If neither is available, request a private route without revealing any details. This source copy does not establish or verify a reporting channel.
+Private vulnerability reporting is enabled on the GitHub repository. Report
+vulnerabilities privately through **Security → Report a vulnerability** on
+the repository. Do **not** put vulnerability details in public issues, pull
+requests, discussions or examples.
 
-Include the affected version or revision, platform, impact and a minimal safe example using synthetic data. Redact credentials, personal identifiers, private paths and sensitive logs. Do not test on systems you do not own or administer. For nonsecurity conduct issues, see the [code of conduct](CODE_OF_CONDUCT.md).
+Include the affected version or revision, platform, impact and a minimal
+safe example using synthetic data. Redact credentials, personal
+identifiers, private paths and sensitive logs. Do not test on systems you
+do not own or administer. For nonsecurity conduct issues, see the
+[code of conduct](CODE_OF_CONDUCT.md).
 
-Maintainers should confirm receipt in private, limit access to reviewers, agree on disclosure with the reporter and verify any correction against sanitized regression data. A public advisory should explain affected versions, impact, mitigations and upgrade steps without leaking private information.
+Maintainers should confirm receipt in private, limit access to reviewers,
+agree on disclosure with the reporter and verify any correction against
+sanitized regression data. A public advisory should explain affected
+versions, impact, mitigations and upgrade steps without leaking private
+information.
 
 ## Local operation
 
@@ -17,4 +36,4 @@ Maintainers should confirm receipt in private, limit access to reviewers, agree 
 - Treat the command stream as trusted input. Keep optional local servers and workers private. Do not expose the authoring process to untrusted clients.
 - Review exported projects, scene metadata, media and logs before sharing. Successful export is not a privacy scan.
 
-See [setup](docs/setup.md) for prerequisites. Before opening a hosted repository, maintainers must configure and test a confidential reporting route.
+See [setup](docs/setup.md) for prerequisites.

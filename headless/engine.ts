@@ -36,6 +36,8 @@ export class Engine{
     }catch(e){this.broker.close();throw e;}
   }
   close(){this.closed=true;this.broker.close();}
+  /** Close and wait for the native worker to exit (required before deleting its directory on Windows). */
+  async closeAndWait(){this.closed=true;await this.broker.closeAndWait();}
   run(input:unknown):Promise<Reply>{
     if(this.pending>=16)return Promise.resolve(failure(new Fault('busy','Wait for pending commands before submitting more.')));
     this.pending++;

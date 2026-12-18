@@ -1,4 +1,4 @@
-import {constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createHash, randomUUID} from 'node:crypto';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
@@ -6,6 +6,7 @@ import {isDeepStrictEqual} from 'node:util';
 import type {Args, Scene} from '../app/contracts';
 import {Engine, location} from '../headless/engine';
 import {choose} from './auto-plan';
+import {portablePlatform, requirePortablePlatform, type PortablePlatform} from './portable-platform';
 import {buildLanternIsle, finishLanternPreview, LANTERN_ISLE_SEED} from '../examples/lantern-isle';
 
 const IDs = {roofId:'lantern-isle-roof', treeId:'lantern-isle-tree-west', cameraId:'lantern-isle-camera'};
@@ -19,6 +20,12 @@ class FirstError extends Error {
 }
 function requireThat(test:unknown,message:string,code='verification_failed'):asserts test {
   if(!test)throw new FirstError(code,message);
+}
+const descriptor=portablePlatform();
+function samePath(a:string,b:string){return descriptor?.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;}
+function requireDescriptor():PortablePlatform{
+  try{return requirePortablePlatform();}
+  catch(error){throw new FirstError('unsupported_system',error instanceof Error?error.message:String(error));}
 }
 function obj(value:unknown):Args {
   requireThat(value&&typeof value==='object'&&!Array.isArray(value),'Expected object from the Veltris engine');
@@ -35,7 +42,7 @@ function contained(root:string,name:string){
   const target=resolve(root,name);
   const part=relative(root,target);
   requireThat(part&&!isAbsolute(part)&&!part.split(sep).includes('..'),'Unexpected path from engine','invalid_path');
-  requireThat(realpathSync(target).toLowerCase()===target.toLowerCase(),'Unexpected redirected path from engine','invalid_path');
+  requireThat(samePath(realpathSync(target),target),'Unexpected redirected path from engine','invalid_path');
   return target;
 }
 function flags(argv:string[]) {
@@ -55,7 +62,8 @@ function flags(argv:string[]) {
   requireThat(/^\d{1,10}$/.test(seed)&&Number(seed)<=0xffffffff,'Seed must be a whole number from 0 to 4294967295','invalid_arguments');
   return {command,opts,profile:profile as 'auto'|'cpu',seed:Number(seed)};
 }
-function isInApp(path:string){const rel=relative(location,path);return rel===''||(!isAbsolute(rel)&&rel.split(sep)[0]!=='..');}
+const appRoot=(()=>{try{return realpathSync(location);}catch{return location;}})();
+function isInApp(path:string){const rel=relative(appRoot,path);return rel===''||(!isAbsolute(rel)&&rel.split(sep)[0]!=='..');}
 function outputTarget(input:string|undefined){
   const cwd=realpathSync(process.cwd());
   const base=isInApp(cwd)?homedir():cwd;
@@ -76,19 +84,25 @@ function makeOutput(result:string){
   return result;
 }
 function nativeRoot(){
+  const d=requireDescriptor();
   const workParent=realpathSync(tmpdir());
+  sweepStaleWorkspaces(workParent);
   const root=mkdtempSync(join(workParent,'veltris-p1-'));
   const bin=join(root,'bin');
   mkdirSync(bin);
   try{
     const sources=['bin','.build/p3-native/release','core/target/release','target/release'].map(rel=>join(location,rel));
-    const provider=sources.find(dir=>existsSync(join(dir,'veltris-core.exe')));
+    const provider=sources.find(dir=>existsSync(join(dir,d.nativeName)));
     requireThat(provider,'Bundled native worker missing. Verify and reinstall the portable package.','core_not_built');
-    for(const name of readdirSync(provider).filter(x=>/^veltris-core\.exe$/i.test(x)||/^[a-z0-9_.+-]+\.dll$/i.test(x))){
+    const nativePattern=new RegExp('^'+d.nativeName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$',d.platform==='win32'?'i':'');
+    const sharedLibPattern=new RegExp('^[A-Za-z0-9_.+-]+'+d.sharedLibExtension.replace('.','\\.')+(d.platform==='linux'?'(\\.\\d+)*':'')+'$',d.platform==='win32'?'i':'');
+    for(const name of readdirSync(provider).filter(x=>nativePattern.test(x)||sharedLibPattern.test(x))){
       const source=join(provider,name);
       const stat=lstatSync(source);
-      requireThat(stat.isFile()&&!stat.isSymbolicLink(),'Native worker or DLL is not an ordinary file','invalid_path');
-      copyFileSync(source,join(bin,name),constants.COPYFILE_EXCL);
+      requireThat(stat.isFile()&&!stat.isSymbolicLink(),'Native worker or '+(d.platform==='win32'?'DLL':'shared library')+' is not an ordinary file','invalid_path');
+      const destination=join(bin,name);
+      copyFileSync(source,destination,constants.COPYFILE_EXCL);
+      if(d.platform==='linux'&&name===d.nativeName)chmodSync(destination,0o755);
     }
     return root;
   }catch(e){removeWorkspace(root);throw e;}
@@ -96,9 +110,34 @@ function nativeRoot(){
 function removeWorkspace(root:string){
   try {
     const actual=realpathSync(root), parent=realpathSync(tmpdir());
-    if(actual.toLowerCase()===root.toLowerCase()&&dirname(actual).toLowerCase()===parent.toLowerCase()&&basename(actual).startsWith('veltris-p1-'))
+    if(samePath(actual,root)&&samePath(dirname(actual),parent)&&basename(actual).startsWith('veltris-p1-'))
       rmSync(actual,{recursive:true,force:true,maxRetries:3,retryDelay:80});
   }catch{ /* Work is intentionally never deleted from a redirected path. */ }
+}
+// The native worker runs from inside the workspace; on Windows its .exe image
+// and cwd stay locked until the process has fully exited, so removal retries
+// briefly instead of silently leaving a veltris-p1-* directory behind.
+async function removeWorkspaceRetry(root:string){
+  for(let attempt=0;attempt<50;attempt++){
+    removeWorkspace(root);
+    if(!existsSync(root))return;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+}
+// A run killed outright (or an older build whose cleanup raced the worker
+// exit) can leave its workspace behind. It is scratch, never a project, so
+// sweep stale ones; the age floor keeps a concurrent run's workspace safe.
+function sweepStaleWorkspaces(workParent:string){
+  try{
+    for(const name of readdirSync(workParent)){
+      if(!name.startsWith('veltris-p1-'))continue;
+      const candidate=join(workParent,name);
+      try{
+        if(statSync(candidate).isDirectory()&&Date.now()-statSync(candidate).mtimeMs>60*60*1000)
+          removeWorkspace(candidate);
+      }catch{ /* Another process may be cleaning it up; leave it. */ }
+    }
+  }catch{ /* Temp directory unreadable; the run itself will surface that. */ }
 }
 function client(engine:Engine){
   let seq=0;
@@ -186,9 +225,10 @@ function verifyEdit(before:Scene,after:Scene,materialId:string,newPosition:numbe
 async function run(){
   const started=performance.now(), a=flags(process.argv.slice(2));
   if(a.command==='help'||a.command==='--help'){
-    return {schemaVersion,ok:true,commands:['veltris.cmd first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]','veltris.cmd edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]','veltris.cmd version']};
+    const launcher=descriptor?.launcher??'veltris';
+    return {schemaVersion,ok:true,commands:[launcher+' first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]',launcher+' edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]',launcher+' version']};
   }
-  requireThat(process.platform==='win32'&&process.arch==='x64','This portable package requires Windows x64.','unsupported_system');
+  requireDescriptor();
   for(const key of Object.keys(process.env))if(/^VELTRIS_/i.test(key))delete process.env[key];
   const target=a.command==='version'?null:outputTarget(a.opts['--output']);
   const clock:Record<string,number>={};
@@ -250,7 +290,7 @@ async function run(){
         editProof={roofId:IDs.roofId,materialId,baseColor:slate,treeId:IDs.treeId,treeLocalPosition:position,sourceSha256:original,unrelatedGeometryPreserved:true};
       }
       clock.saveMs=ms(t);
-    }finally{author.close();}
+    }finally{await author.closeAndWait();}
     t=performance.now();
     const reader=new Engine(work);
     const r=client(reader);
@@ -308,8 +348,8 @@ async function run(){
         workflowPeakRssBytes:Math.max(process.memoryUsage.rss(),process.resourceUsage().maxRSS*1024)};
       writeFileSync(receiptPath,JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});
       return receipt;
-    }finally{reader.close();}
-  }finally{removeWorkspace(work);}
+    }finally{await reader.closeAndWait();}
+  }finally{await removeWorkspaceRetry(work);}
 }
 if(import.meta.main){
   try{console.log(jsonLine(await run()));}

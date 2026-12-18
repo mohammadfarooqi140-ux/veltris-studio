@@ -1,0 +1,32 @@
+#!/bin/sh
+# Veltris Studio portable launcher (Linux x64). Resolves its own directory
+# (following symlinks, so it can be linked into ~/bin) and runs the bundled
+# Bun runtime against the portable entry point. No system Bun, Node or
+# network access is required, and nothing is installed.
+set -u
+
+self=$0
+case $self in
+  */*) ;;
+  *) self=$(command -v -- "$self" 2>/dev/null || printf '%s' "$self") ;;
+esac
+while [ -L "$self" ]; do
+  dir=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
+  self=$(readlink -- "$self") || exit 1
+  case $self in
+    /*) ;;
+    *) self=$dir/$self ;;
+  esac
+done
+root=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P) || exit 1
+
+if [ ! -x "$root/runtime/bun" ]; then
+  printf '%s\n' '{"schemaVersion":1,"ok":false,"error":{"code":"runtime_missing","message":"Bundled Bun runtime is missing or not executable. Verify and reinstall the portable package as your standard user (no sudo)."}}'
+  exit 1
+fi
+if [ ! -f "$root/tools/portable-first.ts" ]; then
+  printf '%s\n' '{"schemaVersion":1,"ok":false,"error":{"code":"payload_missing","message":"Portable entry point tools/portable-first.ts is missing. Verify and reinstall the portable package."}}'
+  exit 1
+fi
+
+exec "$root/runtime/bun" --no-env-file --no-install "$root/tools/portable-first.ts" "$@"

@@ -33,6 +33,23 @@ export class CorePipe {
     try{this.proc.kill();}catch{}
   }
   close(){this.abort('Native engine closed');}
+  /** Close and wait until the native process has actually exited.
+   *  On Windows a running veltris-core.exe image (and its cwd) cannot be
+   *  deleted, so callers removing the worker's directory must await this
+   *  instead of the fire-and-forget close() above. */
+  async closeAndWait(timeoutMs=5000):Promise<void>{
+    const exited=this.proc.exited.catch(()=>undefined);
+    try{this.proc.stdin.end();}catch{}
+    this.abort('Native engine closed');
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const timedOut=new Promise<'timeout'>(resolve=>{timer=setTimeout(()=>resolve('timeout'),timeoutMs);});
+    const outcome=await Promise.race([exited.then(()=>'exited' as const),timedOut]);
+    clearTimeout(timer);
+    if(outcome==='timeout'){
+      try{this.proc.kill('SIGKILL');}catch{}
+      await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,1000))]);
+    }
+  }
   private async consume() {
     const reader=this.proc.stdout.getReader(), replies=new NativeLines();
     for(;;) {

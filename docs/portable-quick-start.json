@@ -1,13 +1,306 @@
 {
-  "schema": 1,
+  "schema": 2,
   "product": "veltris-studio",
   "status": "public-alpha-prerelease",
-  "publicPortableDownloadVerified": true,
   "repository": "https://github.com/mohammadfarooqi140-ux/veltris-studio",
   "officialReleases": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases",
-  "target": "windows-x64",
   "guide": "portable-quick-start.md",
   "buildRecipe": "portable-build.md",
+  "platformDetection": {
+    "first": true,
+    "instruction": "Detect operating system and architecture on the machine itself, then follow only the matching target. Do not guess the platform from the prompt.",
+    "supportedTargets": [
+      "windows-x64",
+      "linux-x64"
+    ],
+    "unsupported": {
+      "examples": [
+        "macOS (any architecture)",
+        "Windows ARM",
+        "Linux ARM",
+        "other Linux distributions or releases",
+        "32-bit systems"
+      ],
+      "action": "stop",
+      "report": [
+        "detected operating system and architecture",
+        "published portable route is Windows x64; Ubuntu 24.04 x64 candidate is under verification and not yet published",
+        "options: run the same prompt on Windows x64 today, wait for the Ubuntu 24.04 x64 candidate, or explicitly request the separate source-build route"
+      ],
+      "sourceFallback": false
+    }
+  },
+  "visitorPrompt": "Install Veltris Studio locally from the official repository https://github.com/mohammadfarooqi140-ux/veltris-studio using its verified portable quick start. Make my first editable 3D scene: a floating island with a cottage, trees and a stone path. Show me the render and hand back the native project and GLB. Verify the files reopen and leave my existing work intact.",
+  "targets": {
+    "windows-x64": {
+      "target": "windows-x64",
+      "status": "published",
+      "published": true,
+      "publicPortableDownloadVerified": true,
+      "platform": {
+        "os": "Windows",
+        "arch": "x64"
+      },
+      "releaseIdentity": {
+        "version": "0.1.0-alpha.1-p1rc1",
+        "engineRelease": "0.1.0-alpha.1"
+      },
+      "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+      "release": {
+        "tag": "v0.1.0-alpha.1-p1rc1",
+        "prerelease": true,
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+        "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1",
+        "required": [
+          "trusted bootstrap",
+          "trusted release record",
+          "matching ZIP"
+        ],
+        "verifyBeforeExecution": [
+          "bootstrap.size",
+          "bootstrap.sha256",
+          "product",
+          "version",
+          "target",
+          "asset.name",
+          "asset.size",
+          "asset.sha256"
+        ],
+        "assets": {
+          "installer": {
+            "name": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+            "size": 115386368,
+            "sha256": "48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919"
+          },
+          "archive": {
+            "name": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+            "size": 60751718,
+            "sha256": "cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25"
+          },
+          "releaseRecord": {
+            "name": "portable-release.json",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/portable-release.json",
+            "size": 719,
+            "sha256": "d155982e6a754a18ce40f3f89e3bc93a4c32fe5372dc7164abc5916637731f3c"
+          },
+          "checksums": {
+            "name": "SHA256SUMS.txt",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/SHA256SUMS.txt",
+            "size": 323,
+            "sha256": "feeb78cbb167bfdc80fc887295cd0bc56cef45f4444689ce502c95d114b33ce8"
+          }
+        },
+        "archiveFile": "veltris-studio-0.1.0-alpha.1-p1rc1-windows-x64.zip",
+        "releaseRecordFile": "portable-release.json"
+      },
+      "bootstrap": {
+        "kind": "compiled-windows-x64",
+        "sourcePath": "tools/install-portable.ts",
+        "arguments": [
+          "--record",
+          "<trusted-release-record>",
+          "--archive",
+          "<matching-local-zip>",
+          "--install-root",
+          "<writable-per-user-root>",
+          "--output",
+          "<new-project-directory>"
+        ],
+        "stdout": "one JSON record",
+        "privileges": "standard-user",
+        "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
+        "conditionalSourceAlternative": "tools/install-portable.ps1",
+        "file": "veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.1-p1rc1/veltris-install-0.1.0-alpha.1-p1rc1-windows-x64.exe",
+        "size": 115386368,
+        "sha256": "48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919",
+        "signed": false
+      },
+      "launch": {
+        "file": "veltris.cmd",
+        "first": [
+          "first",
+          "--output",
+          "<new-project-directory>"
+        ],
+        "edit": [
+          "edit",
+          "--project",
+          "<saved-project>",
+          "--output",
+          "<new-edit-directory>"
+        ],
+        "version": [
+          "version"
+        ],
+        "profiles": [
+          "auto",
+          "cpu"
+        ],
+        "outputs": [
+          "Lantern Isle.veltris.json",
+          "Lantern Isle.png",
+          "Lantern Isle.glb",
+          "receipt.json"
+        ],
+        "editIds": [
+          "lantern-isle-roof",
+          "lantern-isle-tree-west"
+        ]
+      },
+      "independentInstallTestVerified": true,
+      "independentInstallTest": {
+        "verified": true,
+        "scope": "isolated-profile",
+        "pristineCleanMachine": false,
+        "date": "2026-12-18",
+        "note": "Independent install test of the published download passed in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used). Not a pristine clean-machine test; that remains unrun."
+      }
+    },
+    "linux-x64": {
+      "target": "linux-x64",
+      "status": "candidate-unpublished",
+      "published": false,
+      "publicPortableDownloadVerified": false,
+      "platform": {
+        "os": "Ubuntu 24.04",
+        "arch": "x64"
+      },
+      "candidateVersion": "0.1.0-alpha.2",
+      "releaseIdentity": {
+        "version": "0.1.0-alpha.2",
+        "engineRelease": null,
+        "status": "candidate-unpublished"
+      },
+      "releaseUrl": null,
+      "release": {
+        "tag": null,
+        "plannedTag": "v0.1.0-alpha.2",
+        "prerelease": null,
+        "url": null,
+        "publicAssetUrl": null,
+        "status": "unpublished-pending-hashes",
+        "required": [
+          "trusted bootstrap",
+          "trusted release record",
+          "matching tar.gz archive"
+        ],
+        "verifyBeforeExecution": [
+          "bootstrap.size",
+          "bootstrap.sha256",
+          "product",
+          "version",
+          "target",
+          "asset.name",
+          "asset.size",
+          "asset.sha256"
+        ],
+        "assets": {
+          "installer": {
+            "name": "veltris-install-0.1.0-alpha.2-linux-x64",
+            "url": null,
+            "size": null,
+            "sha256": null,
+            "status": "unpublished-pending-hashes"
+          },
+          "archive": {
+            "name": "veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz",
+            "url": null,
+            "size": null,
+            "sha256": null,
+            "status": "unpublished-pending-hashes"
+          },
+          "releaseRecord": {
+            "name": "portable-release.json",
+            "url": null,
+            "size": null,
+            "sha256": null,
+            "status": "unpublished-pending-hashes"
+          },
+          "checksums": {
+            "name": "SHA256SUMS.txt",
+            "url": null,
+            "size": null,
+            "sha256": null,
+            "status": "unpublished-pending-hashes"
+          }
+        },
+        "archiveFile": "veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz",
+        "releaseRecordFile": "portable-release.json"
+      },
+      "bootstrap": {
+        "kind": "compiled-linux-x64",
+        "sourcePath": "tools/install-portable.ts",
+        "arguments": [
+          "--record",
+          "<trusted-release-record>",
+          "--archive",
+          "<matching-local-tar-gz>",
+          "--install-root",
+          "<writable-per-user-root>",
+          "--output",
+          "<new-project-directory>"
+        ],
+        "stdout": "one JSON record",
+        "privileges": "standard-user",
+        "sudoRequired": false,
+        "toolchainRequired": false,
+        "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
+        "file": "veltris-install-0.1.0-alpha.2-linux-x64",
+        "url": null,
+        "size": null,
+        "sha256": null,
+        "signed": false,
+        "status": "unpublished-pending-hashes"
+      },
+      "launch": {
+        "file": "veltris",
+        "first": [
+          "first",
+          "--output",
+          "<new-project-directory>"
+        ],
+        "edit": [
+          "edit",
+          "--project",
+          "<saved-project>",
+          "--output",
+          "<new-edit-directory>"
+        ],
+        "version": [
+          "version"
+        ],
+        "profiles": [
+          "auto",
+          "cpu"
+        ],
+        "outputs": [
+          "Lantern Isle.veltris.json",
+          "Lantern Isle.png",
+          "Lantern Isle.glb",
+          "receipt.json"
+        ],
+        "editIds": [
+          "lantern-isle-roof",
+          "lantern-isle-tree-west"
+        ]
+      },
+      "independentInstallTestVerified": false,
+      "independentInstallTest": {
+        "verified": false,
+        "scope": null,
+        "pristineCleanMachine": false,
+        "date": null,
+        "status": "pending-coordinator-qa",
+        "note": "Linux portable candidate 0.1.0-alpha.2 is under verification and not published. Do not download or run any Linux asset until status flips to published with real URLs, sizes and SHA-256 hashes."
+      }
+    }
+  },
+  "legacySchema1Target": "windows-x64",
+  "target": "windows-x64",
+  "publicPortableDownloadVerified": true,
   "bootstrap": {
     "kind": "compiled-windows-x64",
     "sourcePath": "tools/install-portable.ts",
@@ -63,7 +356,6 @@
       "lantern-isle-tree-west"
     ]
   },
-  "visitorPrompt": "Install Veltris Studio locally from the official repository https://github.com/mohammadfarooqi140-ux/veltris-studio using its verified portable quick start. Make my first editable 3D scene: a floating island with a cottage, trees and a stone path. Show me the render and hand back the native project and GLB. Verify the files reopen and leave my existing work intact.",
   "releaseIdentity": {
     "version": "0.1.0-alpha.1-p1rc1",
     "engineRelease": "0.1.0-alpha.1"

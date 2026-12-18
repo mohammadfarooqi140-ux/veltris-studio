@@ -23,7 +23,7 @@ const platform=data.target==="windows-x64" ? portablePlatform("win32","x64")
   : data.target==="linux-x64" ? portablePlatform("linux","x64") : null;
 if(!platform||data.schema!==1||data.product!=="veltris-studio"
   ||!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(data.version??"")
-  ||data.engineRelease!=="0.1.0-alpha.1"
+  ||data.engineRelease!=="0.1.0-alpha.3"
   ||data.launcher!==platform.launcher||data.runtime!==platform.runtime
   ||data.nativeWorker!==platform.nativeWorker
   ||data.asset?.name!=="veltris-studio-"+data.version+"-"+data.target+platform.archiveExtension)

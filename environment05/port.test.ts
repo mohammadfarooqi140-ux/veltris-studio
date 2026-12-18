@@ -121,10 +121,16 @@ test('Author, reload, walk, stream, selectively revise an independent settlement
   expect(sha(changed.meshes)).toBe(sha(manual.meshes));
   revisionEvidence={edits:result.commands.length,kept:result.kept,meshDigestPreserved:true,neighbourPreserved:true}
  }finally{core.close()}
- const dir=join(import.meta.dir,'evidence');
+ const dir=join(root,'evidence'); // scratch workspace, never the tracked tree
  mkdirSync(dir,{recursive:true});expect(realpathSync(dir)).toBe(dir);expect(lstatSync(dir).isSymbolicLink()).toBe(false);
  const report={native:log,contacts:{walk:111,stairs:6,plaza:1,seat:1,deck:1,hawses:36},archive,packed,loadMs,warmMs,
   district:district.stats,warm:warm.stats,constrained:constrained.stats,full:full.stats,tinyCache:tiny.count,revisionEvidence};
- writeEvidence(dir,'stream.json',JSON.stringify(report,null,2)+'\n');
+ // Strip volatile timings/platform gzip fields from written evidence;
+ // full report still goes to console.
+ const {txMs:_tx,authorMs:_a,snapshotMs:_s,saveMs:_sv,reopenMs:_r,...nativeStable}=log as Record<string,unknown>;
+ const {packed:_p,loadMs:_l,warmMs:_w,...stable}=report;
+ // gzip bytes (sha256/disk) vary by platform zlib; keep them out too.
+ const {sha256:_sha,disk:_disk,...archiveStable}=archive;
+ writeEvidence(dir,'stream.json',JSON.stringify({...stable,native:nativeStable,archive:archiveStable},null,2)+'\n');
  console.log(JSON.stringify(report))
 },180000);

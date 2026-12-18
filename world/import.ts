@@ -46,6 +46,7 @@ export function importStaticGlb(payload:Uint8Array,namespace='inlet'){
  for(const k of ['meshes','nodes','accessors','bufferViews','scenes'])valid(Array.isArray(doc[k])&&doc[k].length<=2000,'Invalid GLB collection '+k);
  const materials=doc.materials??[];
  valid(doc.nodes.length<=192&&doc.meshes.length<=192&&Array.isArray(materials)&&materials.length<=48,'Import object budget exceeded');
+ const maxAccessorScalars=230000;
  let budget=0;
  function data(index:unknown,shape:'SCALAR'|'VEC2'|'VEC3',width:number){
     const a=doc.accessors[integer(index,0,doc.accessors.length-1)];
@@ -58,7 +59,9 @@ export function importStaticGlb(payload:Uint8Array,namespace='inlet'){
     const unit=type===5121?1:type===5123?2:4,step=integer(view.byteStride??unit*width,unit*width,252);
     const count=integer(a.count,1,60000),offset=integer(a.byteOffset??0,0,size);
     budget+=count*width;
-    valid(budget<=230000&&offset+step*(count-1)+unit*width<=size&&step%unit===0&&(base+offset)%unit===0,'Invalid or excessive buffer slice');
+    valid(budget<=maxAccessorScalars,`GLB decoded accessor budget exceeded (${budget} > ${maxAccessorScalars}); split the asset and retry.`);
+    valid(offset+step*(count-1)+unit*width<=size&&step%unit===0&&(base+offset)%unit===0,
+      'Invalid accessor buffer slice (out of bounds or misaligned)');
     const result:number[]=[];
     for(let i=0;i<count;i++)for(let j=0;j<width;j++){
       const ptr=start+base+offset+i*step+j*unit;

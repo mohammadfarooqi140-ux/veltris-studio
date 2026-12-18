@@ -193,7 +193,7 @@ Setup installs locked dependencies, builds the native worker and runs [a first e
 | `projects/drop-<id>.veltris.json` | The next edit, including the modeling recipe |
 | `exports/drop-<id>.glb` | Exchange with a glTF viewer or editor |
 
-The version probe reports `0.1.0-alpha.1` in `result.release`. The separate `project: 6` value tracks [interface compatibility](docs/cli.md#identify-the-build). For cached/offline installs, the optional ray backend, validation and removal, see [setup](docs/setup.md) and [troubleshooting](docs/troubleshooting.md).
+From source on this branch, the version probe reports `0.1.0-alpha.3` in `result.release` (the published alpha.2 packages above still report `0.1.0-alpha.1`). The separate `project: 6` value tracks [interface compatibility](docs/cli.md#identify-the-build). For cached/offline installs, the optional ray backend, validation and removal, see [setup](docs/setup.md) and [troubleshooting](docs/troubleshooting.md).
 
 ### Getting started
 

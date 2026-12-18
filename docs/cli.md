@@ -2,6 +2,8 @@
 
 [Build the worker first](setup.md). Run these commands from the source root. The headless CLI is a local, line-oriented process. It does not open an HTTP port, launch a browser or send a prompt to an AI provider.
 
+For MCP hosts (AI coding agents speaking the Model Context Protocol), run `veltris mcp [--workspace <directory>]` in a portable install, or `bun --no-env-file run mcp -- --workspace <directory>` from source. It serves the same engine over stdio with workspace-restricted tools; see [MCP architecture](mcp-architecture.md).
+
 ## Invocation
 
 ~~~text
@@ -29,8 +31,8 @@ Files must be regular files within the checkout, not links, up to 64 MiB. Use on
 
 | Field | Expected value | Meaning |
 | --- | --- | --- |
-| `result.release` | `0.1.0-alpha.1` | Product version, matching package.json. |
-| `result.tag` | `v0.1.0-alpha.1` | Corresponding source tag name, not a lookup of a hosted tag. |
+| `result.release` | `0.1.0-alpha.3` | Product version, matching package.json. |
+| `result.tag` | `v0.1.0-alpha.3` | Corresponding source tag name, not a lookup of a hosted tag. |
 | `result.project` | `6` | Compatibility identifier retained for existing clients. |
 
 Use the protocol string `veltris.headless/1` to identify the wire interface. Do not compare a native crate's own version to the public release number.

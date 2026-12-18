@@ -48,11 +48,11 @@ const under=(candidate:string,directory:string)=>isWin
   : candidate.startsWith(directory+sep);
 if(!under(out,run)||under(out,project)) throw Error("Set --out to a sibling release fixture below the isolated run.");
 const stage=join(out,"stage");
-// Coordinator sets VELTRIS_PORTABLE_VERSION for a new candidate (e.g. 0.1.0-alpha.2);
-// the default stays the published Windows candidate identity on both hosts.
-const version=process.env.VELTRIS_PORTABLE_VERSION||"0.1.0-alpha.1-p1rc1";
+// Coordinator sets VELTRIS_PORTABLE_VERSION for a new candidate; the
+// default is the current alpha.3 candidate identity on both hosts.
+const version=process.env.VELTRIS_PORTABLE_VERSION||"0.1.0-alpha.3";
 if(!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) throw Error("Invalid VELTRIS_PORTABLE_VERSION: "+version);
-const engineRelease="0.1.0-alpha.1";
+const engineRelease="0.1.0-alpha.3";
 const target=platform.target;
 const archiveName="veltris-studio-"+version+"-"+target+platform.archiveExtension;
 const archive=join(out,archiveName);
@@ -164,16 +164,18 @@ if(isWin){
 }
 const exact = ["LICENSE","THIRD_PARTY_NOTICES.md","package.json","bun.lock",platform.launcher,
   "examples/lantern-isle.ts","tools/portable-first.ts","tools/portable-platform.ts","tools/auto-plan.ts",
-  "core/Cargo.lock","geometry/Cargo.lock","render04/Cargo.lock","core/DEPENDENCIES.json"];
+  "core/Cargo.lock","geometry/Cargo.lock","render04/Cargo.lock","core/DEPENDENCIES.json",
+  "docs/mcp-clients.md","docs/mcp.md","docs/mcp-architecture.md","docs/geometry-processing.md"];
 const roots = new Set([
   "animation","app","art06","character05","cinema07","cinema08","compute","compute04","core06",
-  "craft","delivery","environment05","geometry04","headless","inspection","intelligence","interop06",
-  "lighting04","materials","materials04","modeling","motion05","motion06","output06","physics05",
+  "craft","delivery","environment05","geometry04","headless","inspection","intelligence","interop06","mcp",
+  "lighting04","materials","materials04","meshrepair","modeling","motion05","motion06","optimise","output06","physics05",
   "refinement","render04","rig05","sculpt04","simulation","viewport","world","world05",
 ]);
 const tracked=runChecked(git,["-c","core.quotepath=false","ls-files","-z"]).split("\0");
 const code=tracked.filter(p=>roots.has(p.split("/")[0]!)&&/\.(?:[cm]?[jt]s|json)$/.test(p)
-  &&!/\.test\.|\.spec\.|(?:^|\/)(?:fixtures|evidence|tests?|target|node_modules|assets?)\//i.test(p));
+  &&!/\.test\.|\.spec\.|(?:^|\/)(?:fixtures|evidence|tests?|target|node_modules|assets?)\//i.test(p)
+  &&!["mcp/demo.ts","meshrepair/showcase.ts","optimise/evidence.ts","optimise/fixtures.ts"].includes(p));
 const license=tracked.filter(p=>(p.startsWith("licenses/")&&/\.(?:txt|md)$/i.test(p)) || p.startsWith("core/licenses/"));
 const fileMap=new Map<string,string>();
 // Allowlist keys fold case only on Windows; Linux archive paths are case-sensitive,

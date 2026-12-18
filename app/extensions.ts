@@ -8,7 +8,7 @@ import {authorizeEdit,ensure,only,record,stem} from './guard';
 type Description={about:string,args:Record<string,string>,kind:'read'|'edit'|'file'|'job'|'session'};
 const op=(about:string,args:Record<string,string>,kind:Description['kind']='read'):Description=>({about,args,kind});
 export const operations:Record<string,Description>={
-  project04_import_static_glb:op('Compile bounded static GLB bytes into native commands. No external resources, paths or network.',{bytesBase64:'canonical base64, up to 4.5 MiB decoded',namespace:'short alphanumeric import prefix'}),
+  project04_import_static_glb:op('Compile bounded static GLB bytes into native commands. No external resources, paths or network.',{bytesBase64:'canonical base64, up to 8 MiB decoded',namespace:'short alphanumeric import prefix'}),
   project06_exchange:op('Export a local budgeted GLB, embedded glTF, or static OBJ with exact capability warnings.',{folder:'new local delivery folder','format?':'glb, gltf, or obj','options?':'target profile and bounded atlas/simplify/compress/size settings','collision?':'optional static OBJ collision boxes'},'file'),
   project06_estimate:op('Estimate one local image without doing the work.',{ 'width?':'pixels','height?':'pixels','backend?':'auto, raster or ray','purpose?':'inspection, preview, master or radiance','format?':'jpg, png or hdr','intent?':'inspection or optics','cameraId?':'camera object ID','view?':'single named view','preset?':'draft, balanced or studio','samples?':'ray samples','bounces?':'ray bounces','transparent?':'boolean','lighting?':'studio or environment','jpegQuality?':'1–100 for JPEG'}),
   project06_image:op('Render and encode one local image; JPEG is default for opaque inspection, PNG for alpha/masters, HDR for scene-linear radiance.',{folder:'new local delivery folder','width?':'pixels','height?':'pixels','backend?':'auto, raster or ray','purpose?':'inspection, preview, master or radiance','format?':'jpg, png or hdr','intent?':'inspection or optics','cameraId?':'camera object ID','view?':'single named view','preset?':'draft, balanced or studio','samples?':'ray samples','bounces?':'ray bounces','transparent?':'boolean','lighting?':'studio or environment','jpegQuality?':'1–100 for JPEG'},'job'),
@@ -191,13 +191,13 @@ export async function executeExtension(name:string,args:Args,host:{root:string;s
   const scene=await host.scene();
   if(name==='project04_import_static_glb'){
    only(args,['bytesBase64','namespace']);
-   ensure(typeof args.bytesBase64==='string'&&args.bytesBase64.length>0&&args.bytesBase64.length<=6*1024*1024&&args.bytesBase64.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(args.bytesBase64),'Expected canonical base64 GLB up to 4.5 MiB');
+   ensure(typeof args.bytesBase64==='string'&&args.bytesBase64.length>0&&args.bytesBase64.length<=Math.ceil(8*1024*1024/3)*4&&args.bytesBase64.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(args.bytesBase64),'Expected canonical base64 GLB up to 8 MiB');
    ensure(typeof args.namespace==='string','A namespace is required');
    const blob=Buffer.from(args.bytesBase64,'base64');
    ensure(blob.toString('base64')===args.bytesBase64,'Invalid base64 GLB');
    const {importStaticGlb}=await import('../world/import');
    const value=importStaticGlb(blob,args.namespace);
-   return {revision:scene.revision,commands:commands(value.commands),report:value.stats};
+   return {revision:scene.revision,commands:commands(value.commands),report:{...value.stats,warnings:value.warnings}};
   }
   if(name==='project04_material'){
    const m=await import('../materials04/index');

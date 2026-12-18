@@ -47,7 +47,9 @@ export class Textures {
     const old=this.emitted.get(m.id);
     if(old!==undefined)return old;
     const pbr:Json={baseColorFactor:m.base_color,roughnessFactor:m.roughness,metallicFactor:m.metallic};
-    const entry:Json={name:m.name,extras:{veltrisId:m.id},pbrMetallicRoughness:pbr};
+    // Native viewport renders every material DoubleSide (viewport/materials.ts);
+    // export must say so or engines cull back faces the author saw.
+    const entry:Json={name:m.name,extras:{veltrisId:m.id},pbrMetallicRoughness:pbr,doubleSided:true};
     if(m.base_color[3]<1)entry.alphaMode='BLEND';
     if(m.emissive?.length===3&&m.emissive.every(v=>v>=0&&v<=1))entry.emissiveFactor=m.emissive;
     let base:number|undefined;

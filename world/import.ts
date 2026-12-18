@@ -6,6 +6,7 @@
 import {Euler,Matrix4,Quaternion,Vector3} from 'three';
 import type {Edit} from './harbour';
 import {valid} from './binary';
+import {masterBytes} from '../materials/masters.mjs';
 
 type MeshSource={indices:number[];positions:number[];uvs:number[];normals:number[]};
 const number=(v:unknown,lo:number,hi:number)=>{
@@ -38,7 +39,9 @@ export function importStaticGlb(payload:Uint8Array,namespace='inlet'){
  valid(doc.asset?.version==='2.0'&&doc.buffers?.length===1&&doc.buffers[0].uri===undefined,'Only embedded glTF 2.0 supported');
  const bytes=integer(doc.buffers[0].byteLength,1,src.length-start);
  valid(src.length-start-bytes<4,'Invalid BIN padding');
- for(const k of ['animations','skins','images','textures','samplers'])valid(doc[k]===undefined||(Array.isArray(doc[k])&&!doc[k].length),'Unsupported glTF field: '+k);
+ for(const k of ['animations','skins'])valid(doc[k]===undefined||(Array.isArray(doc[k])&&!doc[k].length),'Unsupported glTF field: '+k+' (animated/rigged import is not supported)');
+ const images=doc.images??[],textures=doc.textures??[],samplers=doc.samplers??[];
+ valid([images,textures,samplers].every(a=>Array.isArray(a)&&a.length<=48),'Import texture budget exceeded');
  valid((doc.extensionsRequired??[]).every((x:unknown)=>x==='KHR_lights_punctual')&&(doc.extensionsUsed??[]).every((x:unknown)=>x==='KHR_lights_punctual'),'Unsupported glTF extension');
  for(const k of ['meshes','nodes','accessors','bufferViews','scenes'])valid(Array.isArray(doc[k])&&doc[k].length<=2000,'Invalid GLB collection '+k);
  const materials=doc.materials??[];
@@ -76,16 +79,82 @@ export function importStaticGlb(payload:Uint8Array,namespace='inlet'){
     for(let i=1;i<uvs.length;i+=2)uvs[i]=1-uvs[i];
     return {positions,indices,uvs,normals};
  }
- const commands:Edit[]=[],nodes=new Set<number>(),used=new Set<number>();
+ const commands:Edit[]=[],nodes=new Set<number>(),used=new Set<number>(),warnings:string[]=[];
+ // Embedded base-colour images only: bufferView PNG/JPEG/WebP, bytes carried
+ // verbatim as a master_base descriptor (validated by the same masterBytes
+ // check native material storage and the exporter use). No URI, no decode.
+ let textureBytes=0;
+ const imageCache=new Map<number,unknown>();
+ function imageMaster(index:unknown){
+   const i=integer(index,0,images.length-1);
+   if(imageCache.has(i))return imageCache.get(i);
+   const img=images[i];
+   valid(img&&img.uri===undefined&&!img.extensions&&['image/png','image/jpeg','image/webp'].includes(img.mimeType),
+     'Only embedded PNG/JPEG/WebP images supported (no external or data URIs)');
+   const view=doc.bufferViews[integer(img.bufferView,0,doc.bufferViews.length-1)];
+   const size=integer(view.byteLength,12,4*2**20),base=integer(view.byteOffset??0,0,bytes-size);
+   valid(view.buffer===0&&!view.extensions,'Image must live in the embedded buffer');
+   textureBytes+=size;
+   valid(textureBytes<=6*2**20,'Import texture byte budget exceeded');
+   const raw=src.subarray(start+base,start+base+size);
+   const dims=(()=>{ // header dimensions only; pixels are never decoded here
+     if(img.mimeType==='image/png'&&size>=24&&raw.readUInt32BE(0)===0x89504e47&&raw.toString('ascii',12,16)==='IHDR')
+       return [raw.readUInt32BE(16),raw.readUInt32BE(20)];
+     if(img.mimeType==='image/webp'&&size>=30&&raw.toString('ascii',0,4)==='RIFF'&&raw.toString('ascii',8,12)==='WEBP'){
+       const le24=(p:number)=>raw[p]+raw[p+1]*256+raw[p+2]*65536;
+       if(raw.toString('ascii',12,16)==='VP8X'&&!(raw[20]&2))return [1+le24(24),1+le24(27)];
+       if(raw.toString('ascii',12,16)==='VP8L'&&raw[20]===47){const w=raw.readUInt32LE(21);return [1+(w&16383),1+((w>>>14)&16383)];}
+       if(raw.toString('ascii',12,16)==='VP8 '&&raw[23]===157&&raw[24]===1&&raw[25]===42)
+         return [raw.readUInt16LE(26)&16383,raw.readUInt16LE(28)&16383];
+     }
+     if(img.mimeType==='image/jpeg'&&raw[0]===255&&raw[1]===216){
+       let p=2;const scan=Math.min(size,256*1024);
+       while(p+4<scan&&raw[p]===255){while(p<scan&&raw[p]===255)p++;const type=raw[p++];
+         if(p+2>scan||type===217||type===218)break;const n=raw.readUInt16BE(p);
+         if(n<2||p+n>size)break;
+         if([192,193,194].includes(type)&&n>=8)return [raw.readUInt16BE(p+5),raw.readUInt16BE(p+3)];
+         p+=n;}
+     }
+     return null;
+   })();
+   valid(dims&&dims.every(d=>d>=1&&d<=4096),'Unsupported or oversized image header (max 4096x4096)');
+   const master={mime:img.mimeType,width:dims![0],height:dims![1],data:Buffer.from(raw).toString('base64')};
+   try{masterBytes(master);}catch{valid(false,'Embedded image failed master validation');}
+   imageCache.set(i,master);return master;
+ }
+ function baseColorMaster(ref:unknown,materialId:string){
+   if(ref===undefined)return undefined;
+   const r=ref as {index?:unknown;texCoord?:unknown;extensions?:unknown};
+   valid(r&&typeof r==='object'&&!r.extensions&&(r.texCoord===undefined||r.texCoord===0),
+     'Only TEXCOORD_0 base-colour textures without texture transforms supported');
+   const tex=textures[integer(r.index,0,textures.length-1)];
+   valid(tex&&!tex.extensions&&tex.source!==undefined,'Unsupported texture definition');
+   if(tex.sampler!==undefined){
+     const s=samplers[integer(tex.sampler,0,samplers.length-1)];
+     valid(s&&!s.extensions,'Unsupported sampler definition');
+     if((s.wrapS!==undefined&&s.wrapS!==10497)||(s.wrapT!==undefined&&s.wrapT!==10497))
+       warnings.push(materialId+': sampler wrap mode is not preserved; imported texture repeats.');
+   }
+   return imageMaster(tex.source);
+ }
  for(let j=0;j<materials.length;j++){
     const m=materials[j],p=m.pbrMetallicRoughness??{},id=namespace+'.mat.'+j;
-    valid(!m.extensions&&!m.doubleSided&&!m.alphaCutoff&&!m.normalTexture&&!m.occlusionTexture&&!m.emissiveTexture&&!p.baseColorTexture&&!p.metallicRoughnessTexture,'Only solid PBR factors supported');
+    // doubleSided is accepted: native rendering is already double-sided.
+    valid(!m.extensions&&!m.alphaCutoff,'Material extensions and alpha MASK/cutoff are not supported');
     valid(m.alphaMode===undefined||m.alphaMode==='OPAQUE'||m.alphaMode==='BLEND','Unsupported material alpha mode');
+    const dropped=[['normalTexture',m.normalTexture],['occlusionTexture',m.occlusionTexture],
+      ['emissiveTexture',m.emissiveTexture],['metallicRoughnessTexture',p.metallicRoughnessTexture]]
+      .filter(([,v])=>v!==undefined).map(([k])=>k);
+    if(dropped.length)warnings.push(id+': '+dropped.join(', ')+' not imported (no native slot); base colour and PBR factors kept.');
     const base_color=vec(p.baseColorFactor,[1,1,1,1],0,1);
     if(m.alphaMode!=='BLEND')base_color[3]=1;
-    valid(!m.emissiveFactor||vec(m.emissiveFactor,[0,0,0],0,1).every(v=>!v),'Emissive import not supported');
+    const emissive=m.emissiveFactor===undefined?undefined:vec(m.emissiveFactor,[0,0,0],0,1);
+    const master_base=baseColorMaster(p.baseColorTexture,id);
+    if(master_base)warnings.push(id+': base-colour texture imported as master only; in-editor preview may show flat colour until a preview is generated.');
     commands.push({op:'create_material',args:{id,name:label(m.name,id),base_color,
-      roughness:number(p.roughnessFactor??1,0,1),metallic:number(p.metallicFactor??1,0,1)}});
+      roughness:number(p.roughnessFactor??1,0,1),metallic:number(p.metallicFactor??1,0,1),
+      ...(emissive&&emissive.some(v=>v)?{emissive}:{}),
+      ...(master_base?{master_base}:{})}});
  }
  function node(n:unknown,parent:string|undefined,matrix:Matrix4,depth:number){
     const i=integer(n,0,doc.nodes.length-1);
@@ -124,6 +193,11 @@ export function importStaticGlb(payload:Uint8Array,namespace='inlet'){
  valid(Array.isArray(roots)&&roots.length>0,'No root nodes');
  for(const root of roots)node(root,undefined,new Matrix4(),0);
  const wireBytes=Buffer.byteLength(JSON.stringify({commands}));
- valid(wireBytes<2*2**20&&commands.length<=240&&used.size>0,'Static import transaction exceeds budget or contains no mesh');
- return {commands,stats:{nodes:nodes.size,materials:materials.length,meshDefinitions:used.size,wireBytes}};
+ valid(wireBytes<10*2**20&&commands.length<=240&&used.size>0,'Static import transaction exceeds budget or contains no mesh');
+ const bounds=(()=>{let lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+   for(const c of commands){const pos=c.args.positions as number[]|undefined;if(!pos)continue;
+     for(let i=0;i<pos.length;i+=3)for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],pos[i+a]);hi[a]=Math.max(hi[a],pos[i+a]);}}
+   return lo[0]===Infinity?null:{min:lo,max:hi,size:hi.map((v,a)=>v-lo[a])};})();
+ return {commands,warnings,stats:{nodes:nodes.size,materials:materials.length,meshDefinitions:used.size,
+   textures:imageCache.size,textureBytes,wireBytes,bounds}};
 }

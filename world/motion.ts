@@ -60,6 +60,8 @@ export function sampleMorphs(binary:Writer,extra:Extra){
     valid(!mapped.has(m.target)&&m.times.length>=2&&m.times.length===m.deltas.length&&m.times.length<=96,'Bad morph sample count');
     const limit=binary.profile==='archive'?48:12;
     const steps=Math.min(m.times.length-1,limit);
+    if(steps<m.times.length-1)binary.warnings.push(
+      m.target+': morph samples reduced from '+m.times.length+' to '+(steps+1)+' for the '+binary.profile+' profile.');
     const choices=Array.from({length:steps+1},(_,i)=>Math.round(i*(m.times.length-1)/steps));
     const times=choices.map(i=>m.times[i]),deltas=choices.map(i=>m.deltas[i]);
     count+=deltas.reduce((sum,d)=>sum+d.length,0);
@@ -94,14 +96,17 @@ export function animations(binary:Writer,scene:Scene,indices:Map<string,number>,
       channels.push({sampler,target:{node,path}});
     };
     const grouped=new Map<string,Map<string,Track>>();
+    let skipped=0,duplicates=0;
     for(const t of [...c.tracks,...(c===main?extra.tracks??[]:[])]){
-      if(!indices.has(t.target))continue;
+      if(!indices.has(t.target)){skipped++;continue;}
       valid(['position','rotation','scale','target'].includes(t.channel),'Unsupported channel: '+t.channel);
       valid(t.keys.length>0&&t.keys.length<=30000&&t.keys.every((k,i)=>k.time>=0&&k.time<=600&&(!i||k.time>t.keys[i-1].time)&&k.value.length===3&&k.value.every(Number.isFinite)),'Invalid animation track');
       if(!grouped.has(t.target))grouped.set(t.target,new Map());
       const rec=grouped.get(t.target)!;
-      if(!rec.has(t.channel))rec.set(t.channel,t);
+      if(!rec.has(t.channel))rec.set(t.channel,t);else duplicates++;
     }
+    if(skipped)binary.warnings.push(c.name+': '+skipped+' track(s) target missing or hidden objects and were not exported.');
+    if(duplicates)binary.warnings.push(c.name+': '+duplicates+' duplicate channel track(s) ignored; first track wins.');
     for(const [id,tracks] of grouped){
       const o=objects.get(id) as Entity;
       const target=tracks.get('target'),position=tracks.get('position');
@@ -141,6 +146,7 @@ export function animations(binary:Writer,scene:Scene,indices:Map<string,number>,
       emit(id,'weights',m.times,weights,1);
     }
     if(channels.length)out.push({name:c.name||c.id,channels,samplers,extras:{veltrisId:c.id,loop:!!c.loop}});
+    else if(c.tracks.length)binary.warnings.push(c.name+': clip produced no exportable channels and was omitted.');
   }
   return out;
 }

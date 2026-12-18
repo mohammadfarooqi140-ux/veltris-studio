@@ -27,6 +27,8 @@ export function exportGlb(scene:Scene,profile:Profile='game',extra:Extra={}){
   const {root,nodes:tree}=hierarchy(scene.objects);
   const visible=new Set<string>();root.traverseVisible(n=>{if(n!==root)visible.add(n.userData.id);});
   const objects=scene.objects.filter(o=>visible.has(o.id));
+  if(objects.length<scene.objects.length)binary.warnings.push(
+    (scene.objects.length-objects.length)+' hidden object(s) and their subtrees were not exported.');
   const ids=new Map(objects.map((o,i)=>[o.id,i]));
   const data=new Map(scene.meshes.map(d=>[d.id,d])),mats=new Map(scene.materials.map(m=>[m.id,m]));
   const morphs=sampleMorphs(binary,extra);

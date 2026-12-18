@@ -24,7 +24,7 @@
       "action": "stop",
       "report": [
         "detected operating system and architecture",
-        "published portable routes are Windows x64 and Ubuntu 24.04 x64 (v0.1.0-alpha.2)",
+        "published portable routes are Windows x64 and Ubuntu 24.04 x64 (v0.1.0-alpha.3)",
         "options: run the same prompt on Windows x64 or Ubuntu 24.04 x64, or explicitly request the separate source-build route"
       ],
       "sourceFallback": false
@@ -42,15 +42,15 @@
         "arch": "x64"
       },
       "releaseIdentity": {
-        "version": "0.1.0-alpha.2",
-        "engineRelease": "0.1.0-alpha.1"
+        "version": "0.1.0-alpha.3",
+        "engineRelease": "0.1.0-alpha.3"
       },
-      "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+      "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
       "release": {
-        "tag": "v0.1.0-alpha.2",
+        "tag": "v0.1.0-alpha.3",
         "prerelease": true,
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
-        "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
+        "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
         "required": [
           "trusted bootstrap",
           "trusted release record",
@@ -68,31 +68,31 @@
         ],
         "assets": {
           "installer": {
-            "name": "veltris-install-0.1.0-alpha.2-windows-x64.exe",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe",
+            "name": "veltris-install-0.1.0-alpha.3-windows-x64.exe",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe",
             "size": 115398656,
-            "sha256": "e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828"
+            "sha256": "57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1"
           },
           "archive": {
-            "name": "veltris-studio-0.1.0-alpha.2-windows-x64.zip",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-windows-x64.zip",
-            "size": 60754312,
-            "sha256": "da6afd9af0376b66326020ed42ff8910d2b87e3ef858d09463ce603389ebef30"
+            "name": "veltris-studio-0.1.0-alpha.3-windows-x64.zip",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-windows-x64.zip",
+            "size": 60952898,
+            "sha256": "3130da581ecdaab0d67e2f9616f06fcb0fa0ef34abcfc9acec4ab13059d24ac5"
           },
           "releaseRecord": {
             "name": "portable-release.json",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json",
             "size": 1399,
-            "sha256": "06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74"
+            "sha256": "f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87"
           },
           "checksums": {
             "name": "SHA256SUMS.txt",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt",
             "size": 719,
             "sha256": "79f61d6b9a6f474c617a1af7429f2fa1212b24f88ae15bd661d5eca99f475cc3"
           }
         },
-        "archiveFile": "veltris-studio-0.1.0-alpha.2-windows-x64.zip",
+        "archiveFile": "veltris-studio-0.1.0-alpha.3-windows-x64.zip",
         "releaseRecordFile": "portable-release.json"
       },
       "bootstrap": {
@@ -112,10 +112,10 @@
         "privileges": "standard-user",
         "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
         "conditionalSourceAlternative": "tools/install-portable.ps1",
-        "file": "veltris-install-0.1.0-alpha.2-windows-x64.exe",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe",
+        "file": "veltris-install-0.1.0-alpha.3-windows-x64.exe",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe",
         "size": 115398656,
-        "sha256": "e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828",
+        "sha256": "57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1",
         "signed": false
       },
       "launch": {
@@ -155,8 +155,8 @@
         "verified": true,
         "scope": "isolated-profile",
         "pristineCleanMachine": false,
-        "date": "2026-12-18",
-        "note": "Public-download one-prompt acceptance of v0.1.0-alpha.2 passed 18 December 2026 (isolated-profile, no development toolchain used): install, Lantern Isle render, native project, GLB, reopen, slate-blue roof + west-tree edit, original preserved, warm reuse. Not a pristine clean-machine test."
+        "date": "2026-12-19",
+        "note": "Offline acceptance of v0.1.0-alpha.3 passed 19 December 2026 (isolated-profile, no development toolchain used): installer cases incl. cold/warm and alpha.2 upgrade, Lantern Isle first scene, 84 MCP tools, genuine Codex MCP workflow. Not a pristine clean-machine test."
       }
     },
     "linux-x64": {
@@ -169,15 +169,15 @@
         "arch": "x64"
       },
       "releaseIdentity": {
-        "version": "0.1.0-alpha.2",
-        "engineRelease": "0.1.0-alpha.1"
+        "version": "0.1.0-alpha.3",
+        "engineRelease": "0.1.0-alpha.3"
       },
-      "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+      "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
       "release": {
-        "tag": "v0.1.0-alpha.2",
+        "tag": "v0.1.0-alpha.3",
         "prerelease": true,
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
-        "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
+        "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
         "required": [
           "trusted bootstrap",
           "trusted release record",
@@ -195,31 +195,31 @@
         ],
         "assets": {
           "installer": {
-            "name": "veltris-install-0.1.0-alpha.2-linux-x64",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-linux-x64",
+            "name": "veltris-install-0.1.0-alpha.3-linux-x64",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-linux-x64",
             "size": 109238448,
-            "sha256": "e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311"
+            "sha256": "89d9f61683f9c1a4a0a2fc916f6eb02ff69d9a6a01e078ba7fef7c8e9651b7e6"
           },
           "archive": {
-            "name": "veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz",
-            "size": 52953932,
-            "sha256": "3c4008465d2d3b8e0e235f3fc94122a6a2bf2b20409e300a5232dc0f38b30b52"
+            "name": "veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz",
+            "size": 53104096,
+            "sha256": "a5c7d747dd912c8690a26a7dc3f2e8ee436b66614a31e195c74845cda30c0720"
           },
           "releaseRecord": {
             "name": "portable-release.json",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json",
             "size": 1399,
-            "sha256": "06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74"
+            "sha256": "f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87"
           },
           "checksums": {
             "name": "SHA256SUMS.txt",
-            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt",
+            "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt",
             "size": 719,
             "sha256": "79f61d6b9a6f474c617a1af7429f2fa1212b24f88ae15bd661d5eca99f475cc3"
           }
         },
-        "archiveFile": "veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz",
+        "archiveFile": "veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz",
         "releaseRecordFile": "portable-release.json"
       },
       "bootstrap": {
@@ -240,10 +240,10 @@
         "sudoRequired": false,
         "toolchainRequired": false,
         "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
-        "file": "veltris-install-0.1.0-alpha.2-linux-x64",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-linux-x64",
+        "file": "veltris-install-0.1.0-alpha.3-linux-x64",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-linux-x64",
         "size": 109238448,
-        "sha256": "e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311",
+        "sha256": "89d9f61683f9c1a4a0a2fc916f6eb02ff69d9a6a01e078ba7fef7c8e9651b7e6",
         "signed": false
       },
       "launch": {
@@ -283,8 +283,8 @@
         "verified": true,
         "scope": "clean-isolated-environment",
         "pristineCleanMachine": false,
-        "date": "2026-12-18",
-        "note": "Public-download one-prompt acceptance of v0.1.0-alpha.2 passed 18 December 2026 (clean-isolated-environment, no development toolchain used): install, Lantern Isle render, native project, GLB, reopen, slate-blue roof + west-tree edit, original preserved, warm reuse. Not a pristine clean-machine test."
+        "date": "2026-12-19",
+        "note": "Offline acceptance of v0.1.0-alpha.3 passed 19 December 2026 (clean-isolated-environment): clean-HOME install, Lantern Isle first scene, MCP smoke (84 tools). Not a pristine clean-machine test."
       }
     }
   },
@@ -308,10 +308,10 @@
     "privileges": "standard-user",
     "trust": "verify reviewed installer SHA-256 and size from trusted release instructions before invoking; respect existing host controls",
     "conditionalSourceAlternative": "tools/install-portable.ps1",
-    "file": "veltris-install-0.1.0-alpha.2-windows-x64.exe",
-    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe",
+    "file": "veltris-install-0.1.0-alpha.3-windows-x64.exe",
+    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe",
     "size": 115398656,
-    "sha256": "e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828",
+    "sha256": "57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1",
     "signed": false
   },
   "launch": {
@@ -347,23 +347,23 @@
     ]
   },
   "releaseIdentity": {
-    "version": "0.1.0-alpha.2",
-    "engineRelease": "0.1.0-alpha.1"
+    "version": "0.1.0-alpha.3",
+    "engineRelease": "0.1.0-alpha.3"
   },
   "independentInstallTestVerified": true,
   "independentInstallTest": {
     "verified": true,
     "scope": "isolated-profile",
     "pristineCleanMachine": false,
-    "date": "2026-12-18",
-    "note": "Public-download one-prompt acceptance of v0.1.0-alpha.2 passed 18 December 2026 (isolated-profile, no development toolchain used): install, Lantern Isle render, native project, GLB, reopen, slate-blue roof + west-tree edit, original preserved, warm reuse. Not a pristine clean-machine test."
+    "date": "2026-12-19",
+    "note": "Offline acceptance of v0.1.0-alpha.3 passed 19 December 2026 (isolated-profile, no development toolchain used): installer cases incl. cold/warm and alpha.2 upgrade, Lantern Isle first scene, 84 MCP tools, genuine Codex MCP workflow. Not a pristine clean-machine test."
   },
-  "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+  "releaseUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
   "release": {
-    "tag": "v0.1.0-alpha.2",
+    "tag": "v0.1.0-alpha.3",
     "prerelease": true,
-    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
-    "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2",
+    "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
+    "publicAssetUrl": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3",
     "required": [
       "trusted bootstrap",
       "trusted release record",
@@ -381,31 +381,31 @@
     ],
     "assets": {
       "installer": {
-        "name": "veltris-install-0.1.0-alpha.2-windows-x64.exe",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe",
+        "name": "veltris-install-0.1.0-alpha.3-windows-x64.exe",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe",
         "size": 115398656,
-        "sha256": "e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828"
+        "sha256": "57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1"
       },
       "archive": {
-        "name": "veltris-studio-0.1.0-alpha.2-windows-x64.zip",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-windows-x64.zip",
-        "size": 60754312,
-        "sha256": "da6afd9af0376b66326020ed42ff8910d2b87e3ef858d09463ce603389ebef30"
+        "name": "veltris-studio-0.1.0-alpha.3-windows-x64.zip",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-windows-x64.zip",
+        "size": 60952898,
+        "sha256": "3130da581ecdaab0d67e2f9616f06fcb0fa0ef34abcfc9acec4ab13059d24ac5"
       },
       "releaseRecord": {
         "name": "portable-release.json",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json",
         "size": 1399,
-        "sha256": "06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74"
+        "sha256": "f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87"
       },
       "checksums": {
         "name": "SHA256SUMS.txt",
-        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt",
+        "url": "https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt",
         "size": 719,
         "sha256": "79f61d6b9a6f474c617a1af7429f2fa1212b24f88ae15bd661d5eca99f475cc3"
       }
     },
-    "archiveFile": "veltris-studio-0.1.0-alpha.2-windows-x64.zip",
+    "archiveFile": "veltris-studio-0.1.0-alpha.3-windows-x64.zip",
     "releaseRecordFile": "portable-release.json"
   }
 }

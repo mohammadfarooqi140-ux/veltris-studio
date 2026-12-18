@@ -27,8 +27,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache 2.0">
-  <img src="https://img.shields.io/badge/version-v0.1.0--alpha.2-orange" alt="Version: v0.1.0-alpha.2 portable prerelease">
-  <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Ubuntu%2024.04%20x64%20portable-lightgrey" alt="Platforms: Windows x64 and Ubuntu 24.04 x64 portable published (v0.1.0-alpha.2); Linux also verified from source">
+  <img src="https://img.shields.io/badge/version-v0.1.0--alpha.3-orange" alt="Version: v0.1.0-alpha.3 portable prerelease">
+  <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Ubuntu%2024.04%20x64%20portable-lightgrey" alt="Platforms: Windows x64 and Ubuntu 24.04 x64 portable published (v0.1.0-alpha.3); Linux also verified from source">
 </p>
 
 <p align="center">
@@ -48,14 +48,14 @@ Install Veltris Studio locally from the official repository https://github.com/m
 ```
 
 1. **Copy the prompt** above.
-2. **Paste it into your coding agent.** It detects the platform first, then follows the [portable quick start](docs/portable-quick-start.md) ([machine-readable entry](docs/portable-quick-start.json)) — Windows x64 and Ubuntu 24.04 x64 are the published routes (v0.1.0-alpha.2), and macOS/ARM stop with an explanation instead of a source-build detour.
+2. **Paste it into your coding agent.** It detects the platform first, then follows the [portable quick start](docs/portable-quick-start.md) ([machine-readable entry](docs/portable-quick-start.json)) — Windows x64 and Ubuntu 24.04 x64 are the published routes (v0.1.0-alpha.3), and macOS/ARM stop with an explanation instead of a source-build detour.
 3. **Create your first editable 3D scene** — the Lantern Isle below: a floating island with a cottage, trees and a stone path, handed back as a render, a native project you can keep editing, and a GLB, verified by reopening.
 
 ![The Lantern Isle: a floating island with a cottage, warm windows, trees and a stone path with a lantern, rendered at dusk](assets/readme/first-scene-preview.png)
 
 *The Lantern Isle, the actual first-run scene (640 × 360 native shading with a procedural dusk background). Its source is in [`examples/lantern-isle.ts`](examples/lantern-isle.ts).*
 
-**Status, honestly:** the portable build is published as a public alpha prerelease for **Windows x64 and Ubuntu 24.04 x64**: [**Veltris Studio v0.1.0-alpha.2**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2). Download the matching installer, archive, [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) and [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) from that release only, and verify SHA-256 hashes before running anything (Windows installer `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`; Linux installer `e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311`). Installers are **not code-signed**, so Windows SmartScreen may warn — expected for an unsigned alpha; do not disable SmartScreen or any security protection, and only run an installer whose hash matches exactly. Early alpha: local CPU rendering, production GPU rendering still in development. Linux is also verified from source (see [Supported environments](#supported-environments)). macOS and ARM are unsupported by the portable route. The alpha.2 packages were built from commit `939fffe`; later source and documentation changes on `main` are not in those packages. The engine version probe still reports `0.1.0-alpha.1` in `result.release` — alpha.2 is the portable packaging release, not a new engine version. The previous Windows-only prerelease v0.1.0-alpha.1-p1rc1 remains available. The source-build route in [Installation](#installation) below remains available too.
+**Status, honestly:** the portable build is published as a public alpha prerelease for **Windows x64 and Ubuntu 24.04 x64**: [**Veltris Studio v0.1.0-alpha.3**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3). Download the matching installer, archive, [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json) and [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt) from that release only, and verify SHA-256 hashes before running anything (Windows installer `57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1`; Linux installer `89d9f61683f9c1a4a0a2fc916f6eb02ff69d9a6a01e078ba7fef7c8e9651b7e6`). Installers are **not code-signed**, so Windows SmartScreen may warn — expected for an unsigned alpha; do not disable SmartScreen or any security protection, and only run an installer whose hash matches exactly. Early alpha: local CPU rendering, production GPU rendering still in development. Linux is also verified from source (see [Supported environments](#supported-environments)). macOS and ARM are unsupported by the portable route. Alpha.3 is the consolidated release: the MCP server (84 tools) and geometry processing (diagnose/repair, optimise/LOD, collision proxies — developed as the alpha.4 milestone; there is no separate alpha.4 release) ship together. The alpha.3 packages were built from commit `475ca72` (a packaging fix on top of `96a447f`: the first-sealed archives were missing 8 files — the `examples/forms.mjs` Marseille chain plus `app/index.html`/`app/studio.css` — so the builder allowlist was fixed, a dependency-closure guard added, and both archives resealed before publication); later source and documentation changes on `main` are not in those packages. The engine version probe and MCP `serverInfo` report `0.1.0-alpha.3`. The previous prereleases v0.1.0-alpha.2 and v0.1.0-alpha.1-p1rc1 remain available unchanged. The source-build route in [Installation](#installation) below remains available too.
 
 ## Gallery
 
@@ -154,7 +154,7 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 ### Current limitations
 
-- This is an **early public alpha** (portable prerelease [`v0.1.0-alpha.2`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) for **Windows x64 and Ubuntu 24.04 x64**, unsigned installers). The source reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. **Linux is verified from source** on Ubuntu 24.04.5 LTS x86_64 (see [Supported environments](#supported-environments)). macOS, Windows ARM, Linux ARM, other Linux releases and Windows MSVC are **not verified**.
+- This is an **early public alpha** (portable prerelease [`v0.1.0-alpha.3`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) for **Windows x64 and Ubuntu 24.04 x64**, unsigned installers). The source reference build is **Windows x64 GNU** with Bun 1.4.5 and Rust/Cargo 1.90.0. **Linux is verified from source** on Ubuntu 24.04.5 LTS x86_64 (see [Supported environments](#supported-environments)). macOS, Windows ARM, Linux ARM, other Linux releases and Windows MSVC are **not verified**.
 - Thin edges can shimmer; low-sample optical shots can be noisy. Inspect frames in motion, not just a single still.
 - Character posing and contact remain experimental. Check feet, grips and clothing from more than one view.
 - Exported material fidelity varies by reader. Keep the native project; a valid GLB does not guarantee the same result in every editor.
@@ -164,9 +164,9 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 ### Installation
 
-**Portable (Windows x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe) (115,398,656 bytes, SHA-256 `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-windows-x64.zip) (60,754,312 bytes, SHA-256 `da6afd9af0376b66326020ed42ff8910d2b87e3ef858d09463ce603389ebef30`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) from the [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2), verify hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt), then follow the [portable quick start](docs/portable-quick-start.md). The installer is unsigned, so SmartScreen may warn; do not disable any security protection. Standard user account, no elevation, no PATH changes, and no Git, Bun, Node, Rust, compiler, SDK or Blender needed — the runtime and native worker are bundled.
+**Portable (Windows x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe) (115,398,656 bytes, SHA-256 `57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1`), the [portable ZIP](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-windows-x64.zip) (60,952,898 bytes, SHA-256 `3130da581ecdaab0d67e2f9616f06fcb0fa0ef34abcfc9acec4ab13059d24ac5`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json) from the [v0.1.0-alpha.3 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3), verify hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt), then follow the [portable quick start](docs/portable-quick-start.md). The installer is unsigned, so SmartScreen may warn; do not disable any security protection. Standard user account, no elevation, no PATH changes, and no Git, Bun, Node, Rust, compiler, SDK or Blender needed — the runtime and native worker are bundled.
 
-**Portable (Ubuntu 24.04 x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-linux-x64) (109,238,448 bytes, SHA-256 `e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311`), the [portable tar.gz](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz) (52,953,932 bytes, SHA-256 `3c4008465d2d3b8e0e235f3fc94122a6a2bf2b20409e300a5232dc0f38b30b52`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) from the [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2), verify hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt), `chmod +x` the installer, then follow the [portable quick start](docs/portable-quick-start.md). Standard user account, no `sudo`, no toolchain needed. Ubuntu 22.04, other distributions, ARM and macOS are not claimed.
+**Portable (Ubuntu 24.04 x64, no toolchain):** download the [installer](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-linux-x64) (109,238,448 bytes, SHA-256 `89d9f61683f9c1a4a0a2fc916f6eb02ff69d9a6a01e078ba7fef7c8e9651b7e6`), the [portable tar.gz](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz) (53,104,096 bytes, SHA-256 `a5c7d747dd912c8690a26a7dc3f2e8ee436b66614a31e195c74845cda30c0720`) and [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json) from the [v0.1.0-alpha.3 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3), verify hashes against [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt), `chmod +x` the installer, then follow the [portable quick start](docs/portable-quick-start.md). Standard user account, no `sudo`, no toolchain needed. Ubuntu 22.04, other distributions, ARM and macOS are not claimed.
 
 **From source (Windows x64 and Linux):** from a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
 
@@ -193,7 +193,11 @@ Setup installs locked dependencies, builds the native worker and runs [a first e
 | `projects/drop-<id>.veltris.json` | The next edit, including the modeling recipe |
 | `exports/drop-<id>.glb` | Exchange with a glTF viewer or editor |
 
-From source on this branch, the version probe reports `0.1.0-alpha.3` in `result.release` (the published alpha.2 packages above still report `0.1.0-alpha.1`). The separate `project: 6` value tracks [interface compatibility](docs/cli.md#identify-the-build). For cached/offline installs, the optional ray backend, validation and removal, see [setup](docs/setup.md) and [troubleshooting](docs/troubleshooting.md).
+The version probe reports `0.1.0-alpha.3` in `result.release`, from source and in the published alpha.3 packages. The separate `project: 6` value tracks [interface compatibility](docs/cli.md#identify-the-build). For cached/offline installs, the optional ray backend, validation and removal, see [setup](docs/setup.md) and [troubleshooting](docs/troubleshooting.md).
+
+### MCP server and geometry processing (alpha.3)
+
+Alpha.3 adds a local MCP server: `veltris mcp [--workspace <directory>]` serves the headless engine to AI coding agents over stdio (no network listener, no account), advertising **84 tools** — scene editing plus `geometry.diagnose`, `geometry.repair`, `geometry.optimise`, `geometry.lod` and `geometry.collision`. `tools/list` paginates at 50, so clients must follow `nextCursor`. Verified with a genuine Codex MCP session against the installed Windows build (all 84 tools discovered); Claude Code and Cursor snippets are format-checked only and no live session with those clients has been run yet. Boolean is box-CSG only. See [docs/mcp.md](docs/mcp.md), [docs/mcp-clients.md](docs/mcp-clients.md) and [docs/geometry-processing.md](docs/geometry-processing.md).
 
 ### Getting started
 
@@ -257,10 +261,10 @@ Full reference, including export choices and the optional local viewer: [docs/ap
 
 | Target | Status |
 | --- | --- |
-| Windows x64, portable | **Published:** [`v0.1.0-alpha.2`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) installer + ZIP, no toolchain, SHA-256 recorded in `SHA256SUMS.txt`; public-download acceptance passed 18 December 2026 in an isolated Windows profile (not a pristine clean-machine test, which remains unrun). The earlier isolated-profile test of the alpha.1-p1rc1 download is recorded in [portable-build.md](docs/portable-build.md) and is not alpha.2 evidence. |
+| Windows x64, portable | **Published:** [`v0.1.0-alpha.3`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) installer + ZIP, no toolchain, SHA-256 recorded in `SHA256SUMS.txt`; offline acceptance passed in an isolated Windows profile (not a pristine clean-machine test, which remains unrun). Earlier isolated-profile tests of the alpha.2 / alpha.1-p1rc1 downloads are recorded in [portable-build.md](docs/portable-build.md) and are not alpha.3 evidence. |
 | Windows x64, GNU toolchain (source) | Reference host: Bun 1.4.5, Rust/Cargo 1.90.0. Fresh project folder with existing tools and package caches. |
 | Linux x86_64 (source) | **Verified 18 December 2026** on Ubuntu 24.04.5 LTS x86_64 (4 cores, 7.8 GiB RAM, Bun 1.4.4, Rust/Cargo 1.90.0, GCC 13.3) at commit `a737e33`: setup completed in 58 s including native compilation, Lantern Isle CPU-rendered in 1.2 s total, editable native project saved and GLB exported. |
-| Ubuntu 24.04 x64, portable | **Published:** [`v0.1.0-alpha.2`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) installer + `.tar.gz`, no `sudo`/toolchain, SHA-256 recorded in `SHA256SUMS.txt`. |
+| Ubuntu 24.04 x64, portable | **Published:** [`v0.1.0-alpha.3`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) installer + `.tar.gz`, no `sudo`/toolchain, SHA-256 recorded in `SHA256SUMS.txt`. |
 | Windows x64, MSVC | Intended; not verified here. |
 | macOS | Unverified. |
 
@@ -275,9 +279,9 @@ TRS animation, save/reopen/run, 29/29 headless regression; Compatibility
 renderer on Linux). Unity, Blender and Unreal are **format only** — the
 standard formats are emitted, but no genuine editor import has been
 verified for them. Import into Veltris is a narrow static subset.
-Textured GLB base-colour import is implemented on `main` (not in the
-alpha.2 packages) and verified on a constructed Tripo-shaped fixture; a
-genuine Tripo export is still untested, normal/ORM maps are dropped with
+Textured GLB base-colour import is included in alpha.3 and verified on
+a constructed Tripo-shaped fixture; support for a genuine Tripo export
+is partial and still untested, normal/ORM maps are dropped with
 a warning, and animated/rigged, multi-primitive and alpha-MASK assets
 are rejected. See [compatibility](docs/compatibility.md) for the exact
 verified scope, caveats and limits before quoting any of this.
@@ -304,6 +308,7 @@ The top level is grouped by subsystem rather than hidden behind a single `src/` 
 | Start here | `docs/`, `examples/`, `tools/`, `headless/`, `app/` | Guides, runnable scenes (including Lantern Isle), setup/installer tooling, the headless CLI and engine entry, and the local app/agent layer |
 | Engine core | `core/`, `geometry/`, `world/`, `modeling/`, `materials/`, `animation/`, `viewport/`, `compute/`, `simulation/` | Native Rust scene/geometry crates plus the TypeScript scene model, procedural modeling, materials, animation, CPU viewport/rendering, compute workers and simulation |
 | Engine support | `craft/`, `delivery/`, `inspection/`, `refinement/`, `intelligence/`, `assets/`, `licenses/` | Authoring helpers, export/delivery, scene inspection, refinement passes, agent-facing helpers, README artwork and third-party licence texts |
+| MCP + geometry | `mcp/`, `meshrepair/`, `optimise/` | The stdio MCP server (84 tools) and the geometry diagnose/repair, optimise/LOD and collision libraries shipped in alpha.3 |
 | Numbered modules | `art06/`, `character05/`, `cinema07/`, `cinema08/`, `compute04/`, `core06/`, `environment05/`, `geometry04/`, `interop06/`, `lighting04/`, `materials04/`, `motion05/`, `motion06/`, `output06/`, `physics05/`, `render04/`, `rig05/`, `sculpt04/`, `world05/` | Successive subsystem generations (the number is the iteration), exposed through the engine's extension operations — art direction, characters, cinematics, lighting, physics, rigging, sculpting and similar. They are part of the engine, not separate projects; the un-numbered folder of the same name is the earlier/base layer |
 
 Root files: `AGENTS.md` is the operator guide for coding agents, `CHANGELOG.md` / `ROADMAP.md` / `CONTRIBUTING.md` / `SECURITY.md` are the usual project documents, and `veltris.cmd` is the Windows launcher.
@@ -320,7 +325,7 @@ Root files: `AGENTS.md` is the operator guide for coding agents, `CHANGELOG.md` 
 | [Showcase notes](docs/showcase.md) | Scene and rendering notes, diagnostic views, measured timings |
 | [Troubleshooting](docs/troubleshooting.md) | Installation, request, recovery and export problems |
 | [Compatibility](docs/compatibility.md) | Verified Godot 4.8 scope; Unity/Blender/Unreal format-only status; import and Tripo limits |
-| [Release notes](CHANGELOG.md) | What is in `v0.1.0-alpha.2` and `v0.1.0-alpha.1`, and their known limits |
+| [Release notes](CHANGELOG.md) | What is in `v0.1.0-alpha.3`, `v0.1.0-alpha.2` and `v0.1.0-alpha.1`, and their known limits |
 
 ## Roadmap
 

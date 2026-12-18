@@ -1,11 +1,25 @@
 # Release notes
 
-## Veltris Studio v0.1.0-alpha.3 — UNRELEASED candidate
+## Veltris Studio v0.1.0-alpha.3
 
-**Not published.** Local candidate only; nothing here is a download claim.
-The published prerelease remains v0.1.0-alpha.2 (Windows x64 + Ubuntu
-24.04 x64). Package/engine version moves to `0.1.0-alpha.3`, so the
-version probe and the MCP `serverInfo` report alpha.3.
+**Portable prerelease** for **Windows x64 and Ubuntu 24.04 x64**
+(packages built from commit `475ca72`, a packaging fix on top of
+`96a447f`: the first-sealed archives were missing 8 files — the
+`examples/forms.mjs` Marseille chain plus `app/index.html` and
+`app/studio.css` — so the builder allowlist was fixed, a
+dependency-closure guard added, and both archives resealed before
+publication; installers unchanged). Consolidated release: the MCP
+server and geometry processing (developed as the alpha.4 milestone)
+ship together; there is no separate alpha.4 release. Download the
+matching installer and archive plus `portable-release.json` and
+`SHA256SUMS.txt` from the [v0.1.0-alpha.3 release](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3)
+only, and verify SHA-256 before running anything. Installers are not
+code-signed; do not disable SmartScreen or any security protection.
+No toolchain, `sudo` or elevation is needed. macOS, Windows/Linux ARM,
+Ubuntu 22.04 and other distributions are not claimed. The engine
+version probe and MCP `serverInfo` report `0.1.0-alpha.3`. The previous
+prereleases v0.1.0-alpha.2 and v0.1.0-alpha.1-p1rc1 remain available
+unchanged.
 
 ### MCP server (the alpha.3 headline)
 
@@ -22,7 +36,7 @@ version probe and the MCP `serverInfo` report alpha.3.
   mesh edit, materials incl. procedural craft, UV, cameras/lights,
   render preview/final, multi-view inspection, animation clips, GLB/OBJ
   import, GLB/exchange export and validation, checkpoints/undo/redo),
-  and the 5 alpha.4 geometry tools below. The scene registry's 77 tools
+  and the 5 geometry tools below. The scene registry's 77 tools
   minus 6 exact duplicates of core tools/protocol = 71; the count is
   honest and duplicate-free ([docs/mcp.md](docs/mcp.md)).
 - One shared Engine/scene per server process; scene edits are atomic
@@ -34,17 +48,7 @@ version probe and the MCP `serverInfo` report alpha.3.
   the MCP docs; CI gains typecheck, bun + Rust tests, and a launcher MCP
   handshake smoke on both platforms.
 
-### Known limits (alpha.3)
-
-- Boolean is box-CSG only; GLB import is static only; `validate_glb` is
-  structural. One authoring session per server process.
-- Unsigned installers; macOS/ARM unverified. Local CPU rendering.
-
-## Veltris Studio v0.1.0-alpha.4 — UNRELEASED, included in the alpha.3 candidate
-
-Geometry processing, developed as alpha.4 and shipped inside the alpha.3
-candidate above (one candidate, documented as both). Not a separate
-published release.
+### Geometry processing (developed as the alpha.4 milestone)
 
 - `meshrepair/`: diagnostics that never throw on broken mesh content
   (duplicate/degenerate/invalid faces, non-manifold edges, holes, winding,
@@ -65,6 +69,35 @@ published release.
   not V-HACD, no remeshing/self-intersection removal/UV unwrapping,
   skinning/morphs are not carried, large-mesh performance is partial
   (single-threaded JS, authoring-time only).
+
+### Verification scope and known limits (alpha.3)
+
+- Hosted CI (Windows + Ubuntu) green twice consecutively on the final
+  revision (full Bun suite 421/0 on both platforms). Windows x64 offline
+  acceptance PASS and Linux clean-HOME install + MCP smoke PASS —
+  isolated/clean-environment tests, **not** pristine second-computer
+  tests. A genuine Codex MCP session verified all 84 tools against the
+  installed Windows build; Claude Code and Cursor snippets are
+  format-checked only, no live session run yet.
+- Local Windows source run, honestly: the standard serial Bun command
+  completed **418 passed / 3 failed of 421** on that laptop — two
+  failures were 5-second test deadlines under host load (the timed-out
+  functional cases passed on retest with unchanged assertions; one
+  far-origin hull case still takes ~7.6 s there), and the third was a
+  fixture-creation error: Windows would not let that account create a
+  true file symlink, so genuine file-symlink rejection is untested
+  locally (directory-junction rejection passed; hosted Windows CI
+  covers the suite green).
+- Boolean is box-CSG only; GLB import is static only (textured
+  base-colour included; genuine Tripo export support is partial and
+  untested — verified on a constructed Tripo-shaped fixture);
+  `validate_glb` is structural. One authoring session per MCP server
+  process.
+- Unsigned installers (hashes are the trust anchor); macOS/ARM
+  unverified. Local CPU rendering; production GPU rendering in
+  development. Godot 4.8 verified in the exact scope in
+  [docs/compatibility.md](docs/compatibility.md); Unity/Blender/Unreal
+  format only.
 
 ## Veltris Studio v0.1.0-alpha.2
 
@@ -95,7 +128,7 @@ platforms.
   emitted; no genuine editor import has been verified. Unity in
   particular has no built-in glTF importer in a stock install (a package
   such as glTFast is normally required) and its Editor test has not run.
-- **Import, on `main` since alpha.2 (not in the alpha.2 packages):**
+- **Import, added after alpha.2 (not in the alpha.2 packages; included in alpha.3):**
   textured GLB base-colour import is implemented and verified on a
   constructed Tripo-shaped fixture (embedded PNG/JPEG base colour,
   hierarchy/transforms, double-sided and emissive materials, byte-identical

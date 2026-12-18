@@ -58,7 +58,11 @@ and geometry diagnose/repair/optimise/LOD/collision — see
 [mcp.md](mcp.md)); `tools/list` paginates at 50, so clients must follow
 `nextCursor`. Builds without the `mcp/` module (alpha.2 and earlier)
 answer `veltris mcp` with a structured `mcp_not_in_build` error instead of
-starting a server.
+starting a server. Verified with a genuine Codex MCP session against
+the installed Windows alpha.3 build (all 84 tools discovered;
+create/resize/inspect/save/render workflow). The Claude Code and Cursor
+snippets below are format-checked only; no live session with those
+clients has been run yet.
 
 ## Codex
 

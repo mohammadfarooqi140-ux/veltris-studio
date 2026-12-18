@@ -16,8 +16,8 @@ built fixture in-job and discards it with the runner.
 
 | Leg | Runner | Portable identity | What runs |
 | --- | --- | --- | --- |
-| `windows-x64` | `windows-latest` | `0.1.0-alpha.3` (CI candidate identity, regression only) | Source `setup --check`, `setup`, `version`; typecheck; ray-worker build + ffmpeg install; full Bun suite; Rust tests for all three crates (`core`, `geometry`, `render04`); explicit native core build; portable package build and finalize; clean-temp install with the toolchain stripped from `PATH`; first scene, launcher `version`, `edit` and MCP smoke; artifact verification; tracked-source guard. |
-| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.3` (CI candidate identity, regression only) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
+| `windows-x64` | `windows-latest` | `0.1.0-alpha.3` (CI identity, regression only) | Source `setup --check`, `setup`, `version`; typecheck; ray-worker build + ffmpeg install; full Bun suite; Rust tests for all three crates (`core`, `geometry`, `render04`); explicit native core build; portable package build and finalize; clean-temp install with the toolchain stripped from `PATH`; first scene, launcher `version`, `edit` and MCP smoke; artifact verification; tracked-source guard. |
+| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.3` (CI identity, regression only) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
 
 Both legs pin Bun 1.4.5 and Rust 1.90.0. The packaged Bun runtime is the
 official release ZIP for the target, verified against a SHA-256 pin in the
@@ -60,7 +60,7 @@ release record.
   fresh temp home and install root, but the runner is not a pristine
   machine: system libraries and coreutils are the runner image's.
 - A green run is regression evidence for that commit. It does not publish
-  anything: the published alpha.2 assets and their hashes come from the
+  anything: the published alpha.3 assets and their hashes come from the
   finalized release record, per [portable-build.md](../portable-build.md),
   and CI-built fixtures must not be copied into public docs as a release
   record.

@@ -7,7 +7,7 @@ This index is for going deeper.
 
 | Guide | Covers |
 | --- | --- |
-| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 + Ubuntu 24.04 x64 route; [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) |
+| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 + Ubuntu 24.04 x64 route; [v0.1.0-alpha.3 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) |
 | [Portable build](portable-build.md) | How the portable package is built and verified |
 | [Setup](setup.md) | Toolchains, install modes, offline/cached builds, validation, removal |
 | [Agent guide](../AGENTS.md) | Operator rules a coding agent follows in this repository |
@@ -16,9 +16,9 @@ This index is for going deeper.
 | [CLI reference](cli.md) | Invocation, discovery, safe editing, output and failure rules |
 | [TypeScript API](api.md) | Engine class, wire format, procedural rebuilds, export choices |
 | [Troubleshooting](troubleshooting.md) | Installation, request, recovery and export problems |
-| [MCP server](mcp.md) | Unreleased alpha.3 candidate: 84 tools over stdio for AI coding agents |
+| [MCP server](mcp.md) | Alpha.3: 84 tools over stdio for AI coding agents |
 | [MCP clients](mcp-clients.md) | Codex / Claude Code / Cursor configuration snippets |
-| [Geometry processing](geometry-processing.md) | Unreleased alpha.4 work in the alpha.3 candidate: diagnose, repair, optimise, LOD, collision |
+| [Geometry processing](geometry-processing.md) | Alpha.3 (developed as alpha.4): diagnose, repair, optimise, LOD, collision |
 | [Compatibility](compatibility.md) | Verified editor scope (Godot 4.8) and format-only surfaces |
 
 ## See what it makes

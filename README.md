@@ -27,7 +27,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache 2.0">
-  <img src="https://img.shields.io/badge/version-v0.1.0--alpha.1-orange" alt="Version: v0.1.0-alpha.1">
+  <img src="https://img.shields.io/badge/version-v0.1.0--alpha.2-orange" alt="Version: v0.1.0-alpha.2 portable prerelease">
   <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Ubuntu%2024.04%20x64%20portable-lightgrey" alt="Platforms: Windows x64 and Ubuntu 24.04 x64 portable published (v0.1.0-alpha.2); Linux also verified from source">
 </p>
 
@@ -55,7 +55,7 @@ Install Veltris Studio locally from the official repository https://github.com/m
 
 *The Lantern Isle, the actual first-run scene (640 × 360 native shading with a procedural dusk background). Its source is in [`examples/lantern-isle.ts`](examples/lantern-isle.ts).*
 
-**Status, honestly:** the portable build is published as a public alpha prerelease for **Windows x64 and Ubuntu 24.04 x64**: [**Veltris Studio v0.1.0-alpha.2**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2). Download the matching installer, archive, [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) and [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) from that release only, and verify SHA-256 hashes before running anything (Windows installer `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`; Linux installer `e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311`). Installers are **not code-signed**, so Windows SmartScreen may warn — expected for an unsigned alpha; do not disable SmartScreen or any security protection, and only run an installer whose hash matches exactly. Early alpha: local CPU rendering, production GPU rendering still in development. Linux is also verified from source (see [Supported environments](#supported-environments)). macOS and ARM are unsupported by the portable route. The previous Windows-only prerelease v0.1.0-alpha.1-p1rc1 remains available. The source-build route in [Installation](#installation) below remains available too.
+**Status, honestly:** the portable build is published as a public alpha prerelease for **Windows x64 and Ubuntu 24.04 x64**: [**Veltris Studio v0.1.0-alpha.2**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2). Download the matching installer, archive, [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) and [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) from that release only, and verify SHA-256 hashes before running anything (Windows installer `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`; Linux installer `e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311`). Installers are **not code-signed**, so Windows SmartScreen may warn — expected for an unsigned alpha; do not disable SmartScreen or any security protection, and only run an installer whose hash matches exactly. Early alpha: local CPU rendering, production GPU rendering still in development. Linux is also verified from source (see [Supported environments](#supported-environments)). macOS and ARM are unsupported by the portable route. The alpha.2 packages were built from commit `939fffe`; later source and documentation changes on `main` are not in those packages. The engine version probe still reports `0.1.0-alpha.1` in `result.release` — alpha.2 is the portable packaging release, not a new engine version. The previous Windows-only prerelease v0.1.0-alpha.1-p1rc1 remains available. The source-build route in [Installation](#installation) below remains available too.
 
 ## Gallery
 
@@ -170,7 +170,7 @@ Measured results from Veltris scenes and the examples in this repository. Condit
 
 **From source (Windows x64 and Linux):** from a fresh, writable checkout with **Bun, Rust, Cargo and a native linker**, run each command from the repository root. Stop on the first error.
 
-On Ubuntu/Debian, install the prerequisites first (Bun's shell installer needs `unzip`):
+On Ubuntu 24.04 (the verified source host; other Ubuntu releases and other distributions are not verified from source), install the prerequisites first (Bun's shell installer needs `unzip`):
 
 ```sh
 sudo apt-get update && sudo apt-get install -y build-essential unzip curl
@@ -257,7 +257,7 @@ Full reference, including export choices and the optional local viewer: [docs/ap
 
 | Target | Status |
 | --- | --- |
-| Windows x64, portable | **Verified:** published prerelease installer/ZIP, no toolchain; independent install test passed 18 December 2026 in an isolated Windows profile. |
+| Windows x64, portable | **Published:** [`v0.1.0-alpha.2`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) installer + ZIP, no toolchain, SHA-256 recorded in `SHA256SUMS.txt`; public-download acceptance passed 18 December 2026 in an isolated Windows profile (not a pristine clean-machine test, which remains unrun). The earlier isolated-profile test of the alpha.1-p1rc1 download is recorded in [portable-build.md](docs/portable-build.md) and is not alpha.2 evidence. |
 | Windows x64, GNU toolchain (source) | Reference host: Bun 1.4.5, Rust/Cargo 1.90.0. Fresh project folder with existing tools and package caches. |
 | Linux x86_64 (source) | **Verified 18 December 2026** on Ubuntu 24.04.5 LTS x86_64 (4 cores, 7.8 GiB RAM, Bun 1.4.4, Rust/Cargo 1.90.0, GCC 13.3) at commit `a737e33`: setup completed in 58 s including native compilation, Lantern Isle CPU-rendered in 1.2 s total, editable native project saved and GLB exported. |
 | Ubuntu 24.04 x64, portable | **Published:** [`v0.1.0-alpha.2`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) installer + `.tar.gz`, no `sudo`/toolchain, SHA-256 recorded in `SHA256SUMS.txt`. |
@@ -265,6 +265,22 @@ Full reference, including export choices and the optional local viewer: [docs/ap
 | macOS | Unverified. |
 
 No browser, GPU, account, model key or running service is required for the headless workflow. Details and toolchain preparation: [docs/setup.md](docs/setup.md).
+
+### Editor and format compatibility
+
+Exports are GLB/glTF 2.0 and static OBJ. **Godot 4.8 is verified** within
+the exact scope in [docs/compatibility.md](docs/compatibility.md)
+(genuine editor import, hierarchy/materials/textures/cameras/lights,
+TRS animation, save/reopen/run, 29/29 headless regression; Compatibility
+renderer on Linux). Unity, Blender and Unreal are **format only** — the
+standard formats are emitted, but no genuine editor import has been
+verified for them. Import into Veltris is a narrow static subset.
+Textured GLB base-colour import is implemented on `main` (not in the
+alpha.2 packages) and verified on a constructed Tripo-shaped fixture; a
+genuine Tripo export is still untested, normal/ORM maps are dropped with
+a warning, and animated/rigged, multi-primitive and alpha-MASK assets
+are rejected. See [compatibility](docs/compatibility.md) for the exact
+verified scope, caveats and limits before quoting any of this.
 
 ### Example projects
 
@@ -303,7 +319,8 @@ Root files: `AGENTS.md` is the operator guide for coding agents, `CHANGELOG.md` 
 | [TypeScript API](docs/api.md) | Engine class, wire format, procedural rebuilds, export choices |
 | [Showcase notes](docs/showcase.md) | Scene and rendering notes, diagnostic views, measured timings |
 | [Troubleshooting](docs/troubleshooting.md) | Installation, request, recovery and export problems |
-| [Release notes](CHANGELOG.md) | What is in `v0.1.0-alpha.1`, and its known limits |
+| [Compatibility](docs/compatibility.md) | Verified Godot 4.8 scope; Unity/Blender/Unreal format-only status; import and Tripo limits |
+| [Release notes](CHANGELOG.md) | What is in `v0.1.0-alpha.2` and `v0.1.0-alpha.1`, and their known limits |
 
 ## Roadmap
 

@@ -60,9 +60,10 @@ release record.
   fresh temp home and install root, but the runner is not a pristine
   machine: system libraries and coreutils are the runner image's.
 - A green run is regression evidence for that commit. It does not publish
-  the published Linux target status; that
-  flip still needs the coordinator QA and a finalized record with real
-  hashes, per [portable-build.md](../portable-build.md).
+  anything: the published alpha.2 assets and their hashes come from the
+  finalized release record, per [portable-build.md](../portable-build.md),
+  and CI-built fixtures must not be copied into public docs as a release
+  record.
 
 ## Unexecuted proposals
 

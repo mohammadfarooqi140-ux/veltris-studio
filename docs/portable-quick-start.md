@@ -39,7 +39,7 @@ differs or is missing.
 - [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) (1,399 bytes, SHA-256 `06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74`)
 - [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt)
 
-The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. This is an early alpha with local CPU rendering. An independent install test of the published download passed on 18 December 2026 in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used); that is not a pristine clean-machine test, which remains unrun. Do not use invented assets or unrelated mirrors.
+The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. This is an early alpha with local CPU rendering. Public-download acceptance of these alpha.2 assets passed on 18 December 2026 in an isolated Windows profile (first scene, edit and warm reuse, zero temporary leftovers); that is not a pristine clean-machine test, which remains unrun. (An earlier isolated-profile test covered the alpha.1-p1rc1 download; it is not alpha.2 evidence.) Do not use invented assets or unrelated mirrors.
 
 
 ### Windows: for the coding agent

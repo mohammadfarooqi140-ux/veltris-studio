@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://studio.veltris.uk">Website</a> ·
   <a href="#get-started">Get Started</a> ·
   <a href="#gallery">Gallery</a> ·
   <a href="#documentation">Documentation</a> ·
@@ -35,6 +36,8 @@
 </p>
 
 Veltris Studio is a standalone, AI-first 3D creation engine. Your coding agent supplies the plan; Veltris exposes the scene as named objects, materials, meshes and animation tracks that the agent — or you, directly — can inspect, change, validate, save, reopen and export. The headless workflow runs locally on your machine. Veltris is not a hosted AI model, and the normal workflow needs no model account, browser or hosted service.
+
+**Official website:** [studio.veltris.uk](https://studio.veltris.uk) — the product tour, gallery and one-prompt install.
 
 ## One prompt. Your first 3D world.
 
@@ -261,6 +264,19 @@ No browser, GPU, account, model key or running service is required for the headl
 ### Troubleshooting
 
 Start in the actual checkout root, run `bun --no-env-file run setup --check`, and keep the first failed stage — don't retry blindly. The [troubleshooting guide](docs/troubleshooting.md) covers toolchain and linker mismatches, offline cache misses, stale revisions, export differences and missing video encoding.
+
+## Repository map
+
+The top level is grouped by subsystem rather than hidden behind a single `src/` folder. Start with the first row; most visitors never need the rest.
+
+| Area | Folders | What lives there |
+| --- | --- | --- |
+| Start here | `docs/`, `examples/`, `tools/`, `headless/`, `app/` | Guides, runnable scenes (including Lantern Isle), setup/installer tooling, the headless CLI and engine entry, and the local app/agent layer |
+| Engine core | `core/`, `geometry/`, `world/`, `modeling/`, `materials/`, `animation/`, `viewport/`, `compute/`, `simulation/` | Native Rust scene/geometry crates plus the TypeScript scene model, procedural modeling, materials, animation, CPU viewport/rendering, compute workers and simulation |
+| Engine support | `craft/`, `delivery/`, `inspection/`, `refinement/`, `intelligence/`, `assets/`, `licenses/` | Authoring helpers, export/delivery, scene inspection, refinement passes, agent-facing helpers, README artwork and third-party licence texts |
+| Numbered modules | `art06/`, `character05/`, `cinema07/`, `cinema08/`, `compute04/`, `core06/`, `environment05/`, `geometry04/`, `interop06/`, `lighting04/`, `materials04/`, `motion05/`, `motion06/`, `output06/`, `physics05/`, `render04/`, `rig05/`, `sculpt04/`, `world05/` | Successive subsystem generations (the number is the iteration), exposed through the engine's extension operations — art direction, characters, cinematics, lighting, physics, rigging, sculpting and similar. They are part of the engine, not separate projects; the un-numbered folder of the same name is the earlier/base layer |
+
+Root files: `AGENTS.md` is the operator guide for coding agents, `CHANGELOG.md` / `ROADMAP.md` / `CONTRIBUTING.md` / `SECURITY.md` are the usual project documents, and `veltris.cmd` is the Windows launcher.
 
 ## Documentation
 

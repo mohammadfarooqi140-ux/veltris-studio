@@ -19,9 +19,7 @@
   "archive": {
     "files": 100,
     "raw": 1140456,
-    "disk": 281668,
-    "indexBytes": 70237,
-    "sha256": "8ef44d5ec7b6d46b32ce37234bab6cc362fd9703043a751d5714e5bfa0d4d835"
+    "indexBytes": 70237
   },
   "district": {
     "sourceDraws": 128,

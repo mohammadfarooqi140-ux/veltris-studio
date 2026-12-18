@@ -129,6 +129,8 @@ test('Author, reload, walk, stream, selectively revise an independent settlement
  // dirties the tree (CI guard step). Full report still goes to console.
  const {txMs:_tx,authorMs:_a,snapshotMs:_s,saveMs:_sv,reopenMs:_r,...nativeStable}=log as Record<string,unknown>;
  const {packed:_p,loadMs:_l,warmMs:_w,...stable}=report;
- writeEvidence(dir,'stream.json',JSON.stringify({...stable,native:nativeStable},null,2)+'\n');
+ // gzip bytes (sha256/disk) vary by platform zlib; keep them out too.
+ const {sha256:_sha,disk:_disk,...archiveStable}=archive;
+ writeEvidence(dir,'stream.json',JSON.stringify({...stable,native:nativeStable,archive:archiveStable},null,2)+'\n');
  console.log(JSON.stringify(report))
 },180000);

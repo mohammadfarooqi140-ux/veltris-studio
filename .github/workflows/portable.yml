@@ -622,4 +622,6 @@ jobs:
 
       - name: Guard tracked sources
         shell: bash
-        run: git diff --exit-code --quiet HEAD --
+        run: |
+          git diff --stat HEAD -- || true
+          git diff --exit-code --quiet HEAD --

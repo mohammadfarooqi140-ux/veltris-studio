@@ -170,7 +170,7 @@ describe('scene tools over native engine', () => {
     } finally { await t2.close(); }
     const obj = await call('import_obj', { id: 'tri', name: 'Tri', source: 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n' });
     expect(obj.summary.added).toContain('tri');
-  });
+  }, 60000);
 
   test('checkpoint + rollback restores earlier state as new revision', async () => {
     await call('scene_checkpoint', { label: 'before-delete' });

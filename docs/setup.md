@@ -10,8 +10,8 @@ Build from source, then use the **JSONL CLI**. It connects directly to a local C
 | --- | --- | --- |
 | Windows x64, GNU | Install [Bun](https://bun.sh/docs/installation) and [Rust with rustup](https://rust-lang.org/tools/install/). Select the [64-bit GNU toolchain](https://rust-lang.github.io/rustup/installation/windows.html); a GNU-compatible linker is required. | Reference host: Bun 1.4.5, Rust and Cargo 1.90.0, x86_64-pc-windows-gnu. Fresh project folder with existing tools and package caches, not a newly installed OS. |
 | Windows x64, MSVC | Use the Windows rustup default with the Visual Studio C++ Build Tools and Windows SDK. | Intended; not verified here. |
-| Linux | Install Bun, rustup, a C linker and development headers (e.g. build-essential on Debian/Ubuntu). Bun's shell installer needs unzip. | Intended; not verified here. |
-| macOS | Install the Xcode Command Line Tools for the native linker, then Bun and rustup. | Intended; not verified here. |
+| Linux x86_64 | Install Bun, rustup (Rust/Cargo 1.90.0), a C linker and development headers (`build-essential` on Debian/Ubuntu); Bun's shell installer needs `unzip`. See the reproducible Ubuntu steps below. | **Verified 18 December 2026** on Ubuntu 24.04.5 LTS x86_64 (4 cores, 7.8 GiB RAM, Bun 1.4.4, Rust/Cargo 1.90.0, GCC 13.3) at commit `a737e33`: setup 58 s including native compilation, CPU rendering, editable project generation and GLB export. Linux portable package: under development. |
+| macOS | Install the Xcode Command Line Tools for the native linker, then Bun and rustup. | Unverified. |
 
 These are reference versions, not proven minimums. From a fresh terminal, verify the tools are on PATH:
 
@@ -20,6 +20,19 @@ bun --version
 rustc -vV
 cargo --version
 ~~~
+
+### Linux (Ubuntu/Debian) — reproducible prerequisites
+
+Verified on Ubuntu 24.04.5 LTS x86_64 with Bun 1.4.4, Rust/Cargo 1.90.0 and GCC 13.3 (commit `a737e33`). Install the system packages, Rust and Bun, then open a fresh terminal:
+
+~~~sh
+sudo apt-get update && sudo apt-get install -y build-essential unzip curl
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.90.0
+curl -fsSL https://bun.sh/install | bash
+bun --version && rustc -vV && cargo --version
+~~~
+
+Then continue with [Set up from the repository root](#2-set-up-from-the-repository-root). In the verified run, `setup --check` passed, `setup` completed in 58 s (dependencies plus native Rust compilation, then the first-scene save/reopen/export), `version` reported `platform: linux`, and Lantern Isle CPU-rendered in 1.2 s total with its editable native project and GLB saved. The one-prompt portable package is Windows x64 only for now; Linux portable installation is under development, so Linux users build from source.
 
 For an isolated GNU selection on Windows, an operator with permission to install tools may run the following in PowerShell. The environment variable lasts for the current shell; it does not change the global Rust default. Skip this if the matching toolchain is already active.
 

@@ -106,3 +106,18 @@ What import accepts and rejects today:
   its texture would be accepted. Tripo FBX/USDZ/STL/3MF have no
   importer; an untextured, unanimated Tripo OBJ imports as grey
   geometry only.
+
+## Alpha.3 / alpha.4 — DRAFT matrix (unreleased candidate, local evidence only)
+
+Draft for the unreleased alpha.3 candidate (MCP server + alpha.4 geometry
+tools included). Nothing below upgrades a published claim; editor rows
+stay exactly as verified above until a genuine editor test runs on the
+candidate build.
+
+| Surface | Status | Evidence / limit |
+| --- | --- | --- |
+| MCP stdio, legacy `2025-11-25` (+ `2025-06-18`, `2025-03-26`, `2024-11-05`) | VERIFIED locally | Genuine client-handshake protocol tests (`headless/mcp/mcp.test.ts`), QA harness, full workflow E2E over stdio |
+| MCP stdio, modern `2026-07-28` (stateless, `server/discover`) | VERIFIED locally | Same protocol tests, modern-era cases; no third-party modern client tested yet |
+| Codex / Claude Code / Cursor config snippets | FORMAT ONLY | Snippets documented in [mcp-clients.md](mcp-clients.md); no live third-party client session verified yet |
+| Geometry GLB outputs (repair/optimise/LOD/collision) | FORMAT ONLY | Structural GLB validation + reopen checks locally; Godot LOD/collision naming follows the verified `-convcolonly` convention, but candidate outputs have not been re-imported into Godot/Unity/Blender/Unreal |
+| Godot 4.8 / Unity / Blender / Unreal (scene export) | Unchanged | Exactly the verified scope at the top of this page; alpha.3 does not change the scene exporter |

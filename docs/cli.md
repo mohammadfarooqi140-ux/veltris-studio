@@ -2,6 +2,8 @@
 
 [Build the worker first](setup.md). Run these commands from the source root. The headless CLI is a local, line-oriented process. It does not open an HTTP port, launch a browser or send a prompt to an AI provider.
 
+For MCP hosts (AI coding agents speaking the Model Context Protocol), run `veltris mcp [--workspace <directory>]` in a portable install, or `bun --no-env-file run mcp -- --workspace <directory>` from source. It serves the same engine over stdio with workspace-restricted tools; see [MCP architecture](mcp-architecture.md).
+
 ## Invocation
 
 ~~~text

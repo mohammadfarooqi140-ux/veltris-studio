@@ -1,5 +1,71 @@
 # Release notes
 
+## Veltris Studio v0.1.0-alpha.3 — UNRELEASED candidate
+
+**Not published.** Local candidate only; nothing here is a download claim.
+The published prerelease remains v0.1.0-alpha.2 (Windows x64 + Ubuntu
+24.04 x64). Package/engine version moves to `0.1.0-alpha.3`, so the
+version probe and the MCP `serverInfo` report alpha.3.
+
+### MCP server (the alpha.3 headline)
+
+- `veltris mcp [--workspace <directory>]` serves the headless engine to AI
+  coding agents over stdio (newline-delimited JSON-RPC 2.0, no network
+  listener). Dual-era protocol: modern stateless `2026-07-28`
+  (`server/discover`, per-request `_meta`) and legacy handshake revisions
+  `2025-11-25` / `2025-06-18` / `2025-03-26` / `2024-11-05`, zero runtime
+  dependencies. Client snippets: [docs/mcp-clients.md](docs/mcp-clients.md).
+- **84 tools advertised**: 8 core (engine capabilities, project
+  create/open/save/inspect/list-objects/validate/list, plus capability
+  and project resources), 71 scene tools (primitives, custom mesh,
+  extrusion/revolution/tube, transforms, arrays, mirror, box boolean,
+  mesh edit, materials incl. procedural craft, UV, cameras/lights,
+  render preview/final, multi-view inspection, animation clips, GLB/OBJ
+  import, GLB/exchange export and validation, checkpoints/undo/redo),
+  and the 5 alpha.4 geometry tools below. The scene registry's 77 tools
+  minus 6 exact duplicates of core tools/protocol = 71; the count is
+  honest and duplicate-free ([docs/mcp.md](docs/mcp.md)).
+- One shared Engine/scene per server process; scene edits are atomic
+  native transactions with change summaries and `dry_run` previews,
+  pinned to the live revision. Workspace-restricted file access
+  (relative paths, symlink rejection, bounded reads), outputs are always
+  new files with SHA-256 receipts, absolute host paths never leak.
+- Portable payload now includes `mcp/`, `meshrepair/`, `optimise/` and
+  the MCP docs; CI gains typecheck, bun + Rust tests, and a launcher MCP
+  handshake smoke on both platforms.
+
+### Known limits (alpha.3)
+
+- Boolean is box-CSG only; GLB import is static only; `validate_glb` is
+  structural. One authoring session per server process.
+- Unsigned installers; macOS/ARM unverified. Local CPU rendering.
+
+## Veltris Studio v0.1.0-alpha.4 — UNRELEASED, included in the alpha.3 candidate
+
+Geometry processing, developed as alpha.4 and shipped inside the alpha.3
+candidate above (one candidate, documented as both). Not a separate
+published release.
+
+- `meshrepair/`: diagnostics that never throw on broken mesh content
+  (duplicate/degenerate/invalid faces, non-manifold edges, holes, winding,
+  normals/UVs, components, scale; indexed + geometric topology bases) and
+  conservative/advanced repair on a copy with source maps and
+  before/after reports. Partial repair is labelled.
+- `optimise/`: lossless vertex optimisation, QEM simplification with
+  feature penalties/locks, five transparent presets, LOD0–3 chains with
+  sampled deviation and switch distances, and collision proxies
+  (AABB/OBB/sphere/capsule/convex/approximate decomposition) with
+  Godot/Unreal naming.
+- MCP tools `geometry.diagnose`, `geometry.repair`, `geometry.optimise`,
+  `geometry.lod`, `geometry.collision` over inline meshes, saved
+  projects, or workspace GLBs; outputs are new files under
+  `exports/geometry/` (whole-scene repair writes a new reopenable
+  project). See [docs/geometry-processing.md](docs/geometry-processing.md).
+- Limits: sampled deviation is not a Hausdorff bound, decomposition is
+  not V-HACD, no remeshing/self-intersection removal/UV unwrapping,
+  skinning/morphs are not carried, large-mesh performance is partial
+  (single-threaded JS, authoring-time only).
+
 ## Veltris Studio v0.1.0-alpha.2
 
 **Portable prerelease** for **Windows x64 and Ubuntu 24.04 x64**

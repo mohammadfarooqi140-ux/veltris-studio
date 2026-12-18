@@ -47,12 +47,12 @@ release record.
 
 ### Known limits of the CI evidence
 
-- The Windows leg builds the native core with the runner's default Rust
-  host toolchain (MSVC), while the published Windows package was built
-  with `x86_64-pc-windows-gnu`. The leg proves the current source builds,
-  packages and installs on Windows; it does not re-prove the published
-  GNU-built assets, and the generated provenance records the actual host
-  triple used.
+- The Windows leg builds the native core with the pinned
+  `1.90.0-x86_64-pc-windows-gnu` toolchain, matching the published Windows
+  package (an MSVC core imports `vcruntime140.dll`, which the builder
+  rejects). The leg proves the current source builds, packages and
+  installs on Windows; it does not re-prove the published assets, and the
+  generated provenance records the actual host triple used.
 - The Ubuntu leg proves `ubuntu-24.04` x64 only. It says nothing about
   other distributions, other Ubuntu releases, ARM, or the glibc floor on
   older systems.

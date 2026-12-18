@@ -58,6 +58,10 @@ jobs:
             bun_binary: "bun.exe"
             launcher: "veltris.cmd"
             installer_ext: ".exe"
+            # GNU toolchain, matching the published Windows build: an MSVC
+            # core imports vcruntime140.dll, which build-portable.ts
+            # rejects as a non-inbox DLL.
+            rust_toolchain: "1.90.0-x86_64-pc-windows-gnu"
           - os: ubuntu-24.04
             target: linux-x64
             # Unpublished Linux candidate identity (docs/portable-build.md).
@@ -67,8 +71,11 @@ jobs:
             bun_binary: "bun"
             launcher: "veltris"
             installer_ext: ""
+            rust_toolchain: "1.90.0"
     env:
       TARGET: ${{ matrix.target }}
+      RUST_TOOLCHAIN: ${{ matrix.rust_toolchain }}
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust_toolchain }}
       PORTABLE_VERSION: ${{ matrix.portable_version }}
       # Sibling of the checkout: tools/build-portable.ts refuses --out inside
       # the project, and tools/finalize-portable.ts requires the bootstrap
@@ -95,7 +102,7 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
           rustc -vV
           cargo --version
           bun --version

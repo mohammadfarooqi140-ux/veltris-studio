@@ -316,7 +316,12 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
       const factor = outside(reduced, c, true);
       if (Number.isFinite(factor) && triCount(reduced) <= cap) {
         if (factor > 1) {
-          reduced.positions = meshPoints(reduced).flatMap(p => add(c, scale(sub(p, c), factor * (1 + 1e-12))));
+          // Margin must beat absolute-coordinate rounding far from the
+          // origin: at |translation| ~1e6 a stored vertex rounds by
+          // ~1e-10, so a 1e-12 relative margin left maxVertexOutside
+          // ~4.5e-12 on Windows CI. 1e-9 relative is still negligible
+          // volume (<1e-8) and keeps containment true in stored coords.
+          reduced.positions = meshPoints(reduced).flatMap(p => add(c, scale(sub(p, c), factor * (1 + 1e-9))));
         }
         const check = meshStats(reduced);
         const volume = Math.abs(check.signedVolume);

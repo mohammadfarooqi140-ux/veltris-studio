@@ -125,6 +125,10 @@ test('Author, reload, walk, stream, selectively revise an independent settlement
  mkdirSync(dir,{recursive:true});expect(realpathSync(dir)).toBe(dir);expect(lstatSync(dir).isSymbolicLink()).toBe(false);
  const report={native:log,contacts:{walk:111,stairs:6,plaza:1,seat:1,deck:1,hawses:36},archive,packed,loadMs,warmMs,
   district:district.stats,warm:warm.stats,constrained:constrained.stats,full:full.stats,tinyCache:tiny.count,revisionEvidence};
- writeEvidence(dir,'stream.json',JSON.stringify(report,null,2)+'\n');
+ // Evidence file is tracked: strip volatile timings so a test run never
+ // dirties the tree (CI guard step). Full report still goes to console.
+ const {txMs:_tx,authorMs:_a,snapshotMs:_s,saveMs:_sv,reopenMs:_r,...nativeStable}=log as Record<string,unknown>;
+ const {packed:_p,loadMs:_l,warmMs:_w,...stable}=report;
+ writeEvidence(dir,'stream.json',JSON.stringify({...stable,native:nativeStable},null,2)+'\n');
  console.log(JSON.stringify(report))
 },180000);

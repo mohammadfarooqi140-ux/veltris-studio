@@ -6,13 +6,6 @@
     "bytes": 1184390,
     "fingerprint": "4ed2252e0c4f032364ac08d0b0e17dcb4e690ef3c63240242e8bbe6a6c9b529b",
     "rollback": "commands[1]: object already exists: p05_duplicate_probe",
-    "txMs": [
-      174.913
-    ],
-    "authorMs": 174.94,
-    "snapshotMs": 36.016,
-    "saveMs": 92.657,
-    "reopenMs": 22.754,
     "verifiedReload": true
   },
   "contacts": {
@@ -30,9 +23,6 @@
     "indexBytes": 70237,
     "sha256": "8ef44d5ec7b6d46b32ce37234bab6cc362fd9703043a751d5714e5bfa0d4d835"
   },
-  "packed": 83.49846500000058,
-  "loadMs": 22.37686500000018,
-  "warmMs": 4.3835089999993215,
   "district": {
     "sourceDraws": 128,
     "candidates": 41,

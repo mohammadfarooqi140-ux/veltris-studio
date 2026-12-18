@@ -58,7 +58,10 @@
     "perf06/**/*.ts",
     "qa06/**/*.ts",
     "cinema07/**/*.ts",
-    "cinema08/**/*.ts"
+    "cinema08/**/*.ts",
+    "mcp/**/*.ts",
+    "meshrepair/**/*.ts",
+    "optimise/**/*.ts"
   ],
   "exclude": [
     "node_modules",

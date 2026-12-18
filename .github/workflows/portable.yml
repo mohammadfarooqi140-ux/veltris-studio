@@ -77,7 +77,9 @@ jobs:
       NOTICES_DIR: ${{ github.workspace }}/../veltris-notices
       RUNTIME_DIR: ${{ github.workspace }}/../veltris-runtime
       INSTALLER_PATH: ${{ github.workspace }}/../veltris-install-${{ matrix.portable_version }}-${{ matrix.target }}${{ matrix.installer_ext }}
-      CLEAN_DIR: ${{ runner.temp }}/veltris-ci-${{ matrix.target }}
+      # runner context is unavailable in jobs.<id>.env; keep the clean
+      # install root beside the checkout like the fixture dirs above.
+      CLEAN_DIR: ${{ github.workspace }}/../veltris-ci-${{ matrix.target }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:

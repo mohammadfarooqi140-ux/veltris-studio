@@ -929,6 +929,14 @@ function buildTools(): ToolDef[] {
     'Import STATIC GLB bytes (base64, <=8MiB, no external resources; animated/rigged GLB is rejected by the native importer) under a namespace prefix; candidate previewed then applied.',
     ['bytes_base64', 'namespace'], { bytes_base64: S('Canonical base64 GLB'), namespace: S('Short alphanumeric id prefix'), ...dry },
     async (t, a) => {
+      // Reject animated/rigged GLB in TS before the native importer:
+      // on Windows the native path can hang instead of failing loudly
+      // (hosted CI run 50326407167), and the limit is structural anyway.
+      const check = validateGlb(str(a, 'bytes_base64'));
+      if (!check.valid) throw new Error(`import_glb: invalid GLB (${check.errors.join('; ')})`);
+      if (check.counts.animations > 0) {
+        throw new Error(`import_glb: animated GLB not supported (${check.counts.animations} animations); export a static GLB`);
+      }
       const cand = await t.raw<{ token: string }>('project04_import_static_glb',
         { bytesBase64: str(a, 'bytes_base64'), namespace: str(a, 'namespace') });
       const preview = await t.raw('candidate_preview', { token: cand.token });

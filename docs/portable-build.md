@@ -1,6 +1,6 @@
 # Rebuild the portable fixture
 
-These steps are for the maintainer, not the visitor. Two targets exist: Windows x64 (published, `v0.1.0-alpha.1-p1rc1`) and Ubuntu 24.04 x64 (candidate `0.1.0-alpha.2`, **under verification and not published** — no Linux URLs, sizes or hashes exist yet, and nothing in the Linux section below may be quoted as a downloadable release until the coordinator QA passes and the record is finalized with real hashes).
+These steps are for the maintainer, not the visitor. Two targets exist: Windows x64 and Ubuntu 24.04 x64, both published in `v0.1.0-alpha.2` with recorded sizes and SHA-256 hashes in the release `SHA256SUMS.txt`.
 
 ## Windows x64 (published)
 
@@ -30,15 +30,10 @@ The build selects only reviewed tracked source directories, the launcher/example
 
 `portable-release.pending.json` is private packaging evidence, not a visitor input. The final record adds the standalone installer's digest, rechecks the sealed ZIP, and refuses to replace any existing artifact. The verified assets from this recipe are published as the [v0.1.0-alpha.1-p1rc1 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1) (installer SHA-256 `48ac78e660555440ea478430868c2ee02e0ef33320d427117fa41f059b575919`; ZIP SHA-256 `cb748d2f2d51625e6c6576eec569ccb66d195b575c97590249f86a8c6245fc25`); public docs must link those exact assets, never a guessed URL or mirror. The installer is unsigned. An independent install test of the published download passed on 18 December 2026 in an isolated Windows profile (redirected profile directories on the maintainer's machine, no development toolchain used); that is not a pristine clean-machine test, which remains unrun. Known issue from that test: `veltris-p1-*` temporary directories (native-worker copies) were left in the profile temp folder after install; cleanup is an engine fix for a later build, and the leftovers can be deleted manually once no Veltris process is running.
 
-## Ubuntu 24.04 x64 (candidate 0.1.0-alpha.2 — unpublished)
+## Ubuntu 24.04 x64 (0.1.0-alpha.2 — published)
 
-This is the maintainer build contract for the Linux portable candidate. It
-mirrors the Windows fixture rules; the visitor-facing route is the
-[portable quick start](portable-quick-start.md), whose `linux-x64` target in
-[`portable-quick-start.json`](portable-quick-start.json) stays
-`candidate-unpublished` with `null` URLs, sizes and SHA-256 hashes until
-this build is verified and published. Do not fill those fields from a local
-build alone, and do not link a guessed release URL.
+This is the maintainer build contract for the Linux portable build. It
+mirrors the Windows fixture rules; the visitor-facing route is the [portable quick start](portable-quick-start.md), whose `linux-x64` target carries the published URLs, sizes and SHA-256 hashes.
 
 ### Build inputs
 
@@ -63,7 +58,7 @@ build alone, and do not link a guessed release URL.
 
 ### Artifacts and checks
 
-The candidate release fixture is exactly four assets:
+The Linux release assets are:
 
 - `veltris-install-0.1.0-alpha.2-linux-x64` — standalone installer binary.
 - `veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz` — portable archive with
@@ -88,12 +83,5 @@ it. No signature is claimed.
 
 `portable-release.pending.json` remains private packaging evidence, not a
 visitor input. Finalizing adds the standalone installer's digest, rechecks
-the sealed archive, and refuses to replace any existing artifact. Only
-after coordinator QA passes and the assets are actually published do the
-public docs flip: fill the real URLs, sizes and SHA-256 hashes into the
-`linux-x64` target, change its status from `candidate-unpublished` to
-published, and update the quick start, README and `AGENTS.md` wording in
-the same change. Until then the honest public statement is: Linux portable
-candidate under verification, not verified, not downloadable. Compare
-deployed artifacts by recorded SHA-256; reproducibility across different
+the sealed archive, and refuses to replace any existing artifact. The published assets are in v0.1.0-alpha.2; compare deployed artifacts by recorded SHA-256; reproducibility across different
 linker versions and archive libraries is not asserted.

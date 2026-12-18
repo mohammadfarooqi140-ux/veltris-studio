@@ -17,7 +17,7 @@ built fixture in-job and discards it with the runner.
 | Leg | Runner | Portable identity | What runs |
 | --- | --- | --- | --- |
 | `windows-x64` | `windows-latest` | `0.1.0-alpha.1-p1rc1` (published identity, rebuilt for regression only) | Source `setup --check`, `setup`, `version`; explicit native core build; portable package build and finalize; clean-temp install with the toolchain stripped from `PATH`; first scene, launcher `version` and `edit`; artifact verification. |
-| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.2` (unpublished candidate) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
+| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.2` (published) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
 
 Both legs pin Bun 1.4.5 and Rust 1.90.0. The packaged Bun runtime is the
 official release ZIP for the target, verified against a SHA-256 pin in the
@@ -60,7 +60,7 @@ release record.
   fresh temp home and install root, but the runner is not a pristine
   machine: system libraries and coreutils are the runner image's.
 - A green run is regression evidence for that commit. It does not publish
-  the Linux candidate or change its `candidate-unpublished` status; that
+  the published Linux target status; that
   flip still needs the coordinator QA and a finalized record with real
   hashes, per [portable-build.md](../portable-build.md).
 

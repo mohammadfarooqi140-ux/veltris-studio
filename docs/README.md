@@ -7,7 +7,7 @@ This index is for going deeper.
 
 | Guide | Covers |
 | --- | --- |
-| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 route; [v0.1.0-alpha.1-p1rc1 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.1-p1rc1) |
+| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 + Ubuntu 24.04 x64 route; [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) |
 | [Portable build](portable-build.md) | How the portable package is built and verified |
 | [Setup](setup.md) | Toolchains, install modes, offline/cached builds, validation, removal |
 | [Agent guide](../AGENTS.md) | Operator rules a coding agent follows in this repository |

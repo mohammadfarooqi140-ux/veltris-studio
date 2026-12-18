@@ -37,6 +37,7 @@ export function generateLods(input: OptMesh, opts: LodOptions = {}): LodChain {
   const started = performance.now();
   const presetName = opts.preset ?? 'balanced';
   const preset = PRESETS[presetName];
+  if (!preset) throw new Error(`generateLods: unknown preset ${JSON.stringify(presetName)} (expected ${Object.keys(PRESETS).join('|')})`);
   const ratios = opts.ratios ?? preset.lodRatios;
   if (ratios.some(r => !(r > 0 && r < 1))) throw new Error('LOD ratios must be in (0,1)');
   const base = (input.name ?? 'mesh').replace(/[^A-Za-z0-9_.-]+/g, '_');

@@ -10,8 +10,11 @@
  *    pauses at the cap instead of buffering unboundedly.
  *  - Oversized or non-UTF8 lines get a JSON-RPC parse/invalid error and do
  *    not kill the connection or consume the following valid message.
- *  - Clean shutdown: stdin EOF aborts in-flight work and resolves once
- *    pending handlers settle (bounded by a short grace period).
+ *  - Clean shutdown: stdin EOF first drains requests already received
+ *    (bounded by a short grace period), then aborts whatever is left.
+ *    Aborting immediately cancelled queued tool calls while later core
+ *    calls still ran, so a piped batch could save a scene missing the
+ *    edit it had just requested (QA B).
  */
 import {records} from '../jsonl';
 import type {McpServer} from './server';
@@ -101,6 +104,12 @@ export async function serveStdio(server: McpServer, options: StdioOptions = {}):
       }
     }
   } finally {
+    if (pending.size) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const grace = new Promise<void>(resolve => { timer = setTimeout(resolve, shutdownGraceMs); });
+      await Promise.race([Promise.allSettled([...pending]).then(() => undefined), grace]);
+      clearTimeout(timer);
+    }
     server.close();
     if (pending.size) {
       let timer: ReturnType<typeof setTimeout> | undefined;

@@ -16,7 +16,7 @@ bun --no-env-file headless/cli.ts describe preview_transaction
 bun --no-env-file docs/agent/check-manifest.mjs
 ```
 
-Look for an OK version reply with a native probe and `result.release` of `0.1.0-alpha.1`. The checker walks every page and compares the reviewed index to the installed registry. It does **not** exercise every edit. If it reports drift, inspect the installed descriptors before working. See [discovery](discovery.md).
+Look for an OK version reply with a native probe and `result.release` of `0.1.0-alpha.3` (source on this branch; published alpha.2 packages report `0.1.0-alpha.1`). The checker walks every page and compares the reviewed index to the installed registry. It does **not** exercise every edit. If it reports drift, inspect the installed descriptors before working. See [discovery](discovery.md).
 
 ## 2. Make, edit, reopen and export
 

@@ -121,7 +121,13 @@ Guarantees every mutating tool gives:
   the target's local space. No arbitrary mesh↔mesh CSG.
 - **GLB import is static only** (native limit): animated/rigged GLB is
   rejected by `project04_import_static_glb` (verified — fails loudly).
-  Textured base-colour import exists natively; not separately tool-wrapped.
+  Embedded base-colour textures are supported by `import_glb`; other texture
+  slots such as normal maps are intentionally not imported. The static
+  importer allows up to 192 nodes, 192 meshes and 230,000 decoded accessor
+  scalar values (positions, indices, UVs and normals count toward this limit).
+  Split larger assets into smaller static GLBs before importing. Native scene
+  loading and GLB export use different limits, so a successful export does
+  not guarantee that the exported file fits the static importer.
 - **Animation readback**: native `query_scene` does not expose the animation
   record, so `animation_list` reports clips authored through this layer in
   this process. Clips from a reopened project are not listed (they still play

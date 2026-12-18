@@ -3,7 +3,7 @@
  * LOD / collision, wrapping meshrepair/ (Agent 3) and optimise/ (Agent 4).
  *
  * Every tool takes exactly one mesh source:
- *   mesh     inline {name?, positions, indices, normals?, uvs?} — may be
+ *   mesh     inline {name?, positions, indices, normals?, uvs?, faceMaterialIds?} — may be
  *            deliberately broken (duplicate/degenerate/flipped faces, holes,
  *            out-of-range indices); diagnose reports, repair fixes a copy.
  *   project  saved project basename (projects/<name>.veltris.json in the
@@ -71,9 +71,13 @@ const sourceProps: Record<string, JsonSchema> = {
     properties: {
       name: { type: 'string', maxLength: 120 },
       positions: numberArray,
-      indices: numberArray,
+      indices: { type: 'array', items: { type: 'integer' }, maxItems: 3_000_000 },
       normals: numberArray,
       uvs: numberArray,
+      faceMaterialIds: {
+        type: 'array', maxItems: MAX_TRIANGLES, items: { description: 'A material ID string or null.' },
+        description: 'One material ID or null per complete triangle, as returned by geometry.repair.',
+      },
     },
   },
   project: {
@@ -101,14 +105,20 @@ interface LoadedMesh {
   warnings: string[];
   scene?: Scene;
   sceneMeshId?: string;
+  /** Original saved-project record + whether its meshes use the native
+   *  vertices/faces source shape (vs positions/indices), so whole-scene
+   *  repair can write back a file project.open can actually reopen. */
+  sceneRaw?: Record<string, unknown>;
+  sceneSourceShape?: boolean;
 }
 
 function fail(code: string, message: string): never {
   throw new McpToolError(code, message);
 }
 
-function checkTriangleBudget(indices: ArrayLike<number>, what: string): void {
-  if (indices.length / 3 > MAX_TRIANGLES) {
+function checkTriangleBudget(indices: ArrayLike<number> | undefined, what: string): void {
+  if (!indices) fail('invalid_mesh', `${what} has no index buffer.`);
+  if (indices!.length / 3 > MAX_TRIANGLES) {
     fail('result_limit', `${what} has ${Math.floor(indices.length / 3)} triangles; geometry tools accept at most ${MAX_TRIANGLES}. Split the asset first.`);
   }
 }
@@ -345,15 +355,103 @@ export function parseGlbMeshes(bytes: Buffer): { meshes: (MeshInput & { name: st
   return { meshes, warnings };
 }
 
-function loadScene(ctx: McpToolContext, project: string): Scene {
+const finiteNumbers = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+
+/**
+ * Load a saved project and normalize its meshes to positions/indices.
+ *
+ * A real saved project stores the native SOURCE shape per mesh
+ * ({vertices: [[x,y,z]...], faces: [[i,j,k(,l)]...], generator, modifiers});
+ * only the evaluated query_scene snapshot uses positions/indices. Reading
+ * the file as if it were the snapshot gave undefined buffers: single-mesh
+ * tools crashed ("indices.length") and whole-scene diagnose/repair silently
+ * reported 0 vertices / 0 triangles (QA B). Fan-triangulate polygon faces;
+ * keep the raw record so repair can write the source shape back.
+ */
+function loadScene(ctx: McpToolContext, project: string):
+  { scene: Scene; raw: Record<string, unknown>; sourceShape: boolean; warnings: string[] } {
   const bytes = ctx.workspace.readFile(`projects/${project}.veltris.json`, MAX_FILE_BYTES);
   let parsed: unknown;
   try { parsed = JSON.parse(bytes.toString('utf8')); } catch { fail('invalid_project', `projects/${project}.veltris.json is not valid JSON.`); }
-  const scene = isRecord(parsed) && isRecord(parsed.scene) ? parsed.scene : parsed;
-  if (!isRecord(scene) || !Array.isArray(scene.objects) || !Array.isArray(scene.meshes) || !Array.isArray(scene.materials)) {
+  const raw = isRecord(parsed) && isRecord(parsed.scene) ? parsed.scene : parsed;
+  if (!isRecord(raw) || !Array.isArray(raw.objects) || !Array.isArray(raw.meshes) || !Array.isArray(raw.materials)) {
     fail('invalid_project', `projects/${project}.veltris.json is not an editable Veltris scene.`);
   }
-  return scene as unknown as Scene;
+  const warnings: string[] = [];
+  let sourceShape = false;
+  const meshes = (raw.meshes as unknown[]).map((entry, at) => {
+    if (!isRecord(entry) || typeof entry.id !== 'string')
+      fail('invalid_project', `projects/${project}.veltris.json mesh ${at} has no string id.`);
+    const m = entry as Record<string, unknown>;
+    const normals = finiteNumbers(m.normals) ? m.normals : [];
+    const uvs = finiteNumbers(m.uvs) ? m.uvs : [];
+    if (finiteNumbers(m.positions) && Array.isArray(m.indices)) {
+      if (!(m.indices as unknown[]).every((i) => Number.isInteger(i)))
+        fail('invalid_project', `Mesh "${m.id}" indices must be integers.`);
+      return { ...m, positions: m.positions, indices: m.indices, normals, uvs };
+    }
+    if (Array.isArray(m.vertices) && Array.isArray(m.faces)) {
+      sourceShape = true;
+      const positions: number[] = [];
+      for (const v of m.vertices as unknown[]) {
+        if (!finiteNumbers(v) || v.length !== 3)
+          fail('invalid_project', `Mesh "${m.id}" has a malformed vertex (expected [x,y,z] numbers).`);
+        positions.push(v[0]!, v[1]!, v[2]!);
+      }
+      const indices: number[] = [];
+      for (const f of m.faces as unknown[]) {
+        if (!Array.isArray(f) || f.length < 3 || !f.every((i) => Number.isInteger(i)))
+          fail('invalid_project', `Mesh "${m.id}" has a malformed face (expected >= 3 integer indices).`);
+        for (let k = 1; k + 1 < f.length; k++) indices.push(f[0] as number, f[k] as number, f[k + 1] as number);
+      }
+      const modifiers = Array.isArray(m.modifiers)
+        ? (m.modifiers as Record<string, unknown>[]).filter((op) => isRecord(op) && op.enabled !== false)
+        : [];
+      const topologyOps = modifiers.filter((op) => op.op !== 'project_uv' && op.op !== 'transform_uv');
+      if (topologyOps.length)
+        warnings.push(`Mesh "${m.id}" has ${topologyOps.length} enabled modifier(s) (${topologyOps.map((op) => String(op.op)).join(', ')}); ` +
+          'geometry tools read the saved source geometry, not the modifier-evaluated shape. Export a GLB for the evaluated mesh.');
+      else if (modifiers.length && !uvs.length)
+        warnings.push(`Mesh "${m.id}" UVs come from a UV modifier and are not in the saved source buffers; UV checks may report missing UVs.`);
+      return { ...m, positions, indices, normals, uvs };
+    }
+    fail('invalid_project', `Mesh "${m.id}" has neither positions/indices nor vertices/faces geometry.`);
+  });
+  return {
+    scene: { ...raw, meshes } as unknown as Scene,
+    raw: raw as Record<string, unknown>, sourceShape, warnings,
+  };
+}
+
+/** Convert a repaired scene back to the saved-project source shape. */
+function sceneToSourceShape(
+  raw: Record<string, unknown>, repaired: Scene,
+): { record: Record<string, unknown>; droppedHistory: string[] } {
+  const droppedHistory: string[] = [];
+  const rawMeshes = new Map((raw.meshes as Record<string, unknown>[]).map((m) => [String(m.id), m]));
+  const meshes = repaired.meshes.map((m) => {
+    const original = rawMeshes.get(m.id) ?? { id: m.id };
+    const vertices: number[][] = [];
+    for (let v = 0; v + 2 < m.positions.length; v += 3)
+      vertices.push([m.positions[v]!, m.positions[v + 1]!, m.positions[v + 2]!]);
+    const faces: number[][] = [];
+    for (let t = 0; t + 2 < m.indices.length; t += 3)
+      faces.push([m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!]);
+    const unchanged = JSON.stringify(original.vertices) === JSON.stringify(vertices)
+      && JSON.stringify(original.faces) === JSON.stringify(faces);
+    if (!unchanged && (original.generator || (Array.isArray(original.modifiers) && original.modifiers.length)))
+      droppedHistory.push(m.id);
+    return {
+      ...original, id: m.id, vertices, faces,
+      uvs: m.uvs ?? [], normals: m.normals ?? [],
+      // Repaired buffers no longer match the parametric generator/modifier
+      // stack that produced the source; keeping them would re-evaluate
+      // over (and undo) the repair on reopen.
+      ...(unchanged ? {} : { generator: null, modifiers: [] }),
+    };
+  });
+  return { record: { ...raw, meshes }, droppedHistory };
 }
 
 function sceneMeshInput(scene: Scene, meshId: string): MeshInput & { name: string } {
@@ -423,16 +521,43 @@ function bakeProjectTransform(scene: Scene, objectId: string, mesh: MeshInput & 
 }
 
 /** Resolve the single-source argument into one mesh (or a whole scene). */
-function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: boolean; bakeProjectTransform?: boolean }): LoadedMesh {
+function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: boolean; bakeProjectTransform?: boolean; strictInline?: boolean }): LoadedMesh {
   const kinds = ['mesh', 'project', 'glb'].filter((k) => args[k] !== undefined);
   if (kinds.length !== 1) fail('invalid_arguments', 'Give exactly one mesh source: mesh, project or glb.');
+  if (args.project === undefined && (args.mesh_id !== undefined || args.object_id !== undefined))
+    fail('invalid_arguments', 'mesh_id/object_id only select within a project source; they are not ignored for mesh/glb sources.');
+  if (args.mesh_id !== undefined && args.object_id !== undefined)
+    fail('invalid_arguments', 'Give mesh_id or object_id, not both (they can disagree).');
   if (args.mesh !== undefined) {
     const mesh = args.mesh as Record<string, unknown>;
-    checkTriangleBudget(mesh.indices as number[], 'Inline mesh');
+    const indices = mesh.indices as number[];
+    checkTriangleBudget(indices, 'Inline mesh');
+    if (opts.strictInline) {
+      // Diagnose reports malformed arrays; tools that write outputs reject
+      // them instead of consuming an output_name on a partial empty mesh.
+      const positions = mesh.positions as number[];
+      const normals = mesh.normals as number[] | undefined;
+      const uvs = mesh.uvs as number[] | undefined;
+      if (positions.length % 3 !== 0)
+        fail('invalid_arguments', `mesh.positions length ${positions.length} is not a multiple of 3 (xyz triples). Run geometry.diagnose for a full report.`);
+      if (indices.length % 3 !== 0)
+        fail('invalid_arguments', `mesh.indices length ${indices.length} is not a multiple of 3 (triangle triples). Run geometry.diagnose for a full report.`);
+      if (normals !== undefined && normals.length !== positions.length)
+        fail('invalid_arguments', `mesh.normals length ${normals.length} must match positions length ${positions.length}.`);
+      if (uvs !== undefined && uvs.length !== (positions.length / 3) * 2)
+        fail('invalid_arguments', `mesh.uvs length ${uvs.length} must be 2 per vertex (${(positions.length / 3) * 2}).`);
+    }
+    const faceMaterialIds = mesh.faceMaterialIds;
+    if (faceMaterialIds !== undefined && (!Array.isArray(faceMaterialIds) ||
+        faceMaterialIds.length !== Math.floor(indices.length / 3) ||
+        faceMaterialIds.some(id => id !== null && (typeof id !== 'string' || id.length > 1024)))) {
+      fail('invalid_arguments', 'mesh.faceMaterialIds must contain one material ID string (at most 1024 characters) or null per complete triangle.');
+    }
     return {
       mesh: {
         name: String(mesh.name ?? 'inline-mesh'),
-        positions: mesh.positions as number[], indices: mesh.indices as number[],
+        positions: mesh.positions as number[], indices,
+        ...(faceMaterialIds !== undefined ? { faceMaterialIds: faceMaterialIds as (string | null)[] } : {}),
         normals: (mesh.normals as number[] | undefined) ?? null,
         uvs: (mesh.uvs as number[] | undefined) ?? null,
       },
@@ -470,7 +595,7 @@ function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: bool
     };
   }
   const project = String(args.project);
-  const scene = loadScene(ctx, project);
+  const { scene, raw: sceneRaw, sourceShape: sceneSourceShape, warnings: sceneWarnings } = loadScene(ctx, project);
   let meshId = typeof args.mesh_id === 'string' ? args.mesh_id : undefined;
   if (!meshId && typeof args.object_id === 'string') {
     const object = scene.objects.find((o) => o.id === args.object_id);
@@ -483,7 +608,7 @@ function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: bool
       return {
         mesh: { name: project, positions: [], indices: [] },
         source: { kind: 'project', project, meshes: scene.meshes.length },
-        warnings: [], scene,
+        warnings: sceneWarnings, scene, sceneRaw, sceneSourceShape,
       };
     }
     if (scene.meshes.length !== 1) {
@@ -494,7 +619,7 @@ function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: bool
   }
   let mesh = sceneMeshInput(scene, meshId);
   checkTriangleBudget(mesh.indices, `Mesh ${meshId}`);
-  const warnings: string[] = [];
+  const warnings: string[] = [...sceneWarnings];
   const owners = scene.objects.filter((o) => o.mesh_id === meshId);
   const chosenObject = typeof args.object_id === 'string' ? args.object_id
     : owners.length === 1 ? owners[0]!.id : undefined;
@@ -511,7 +636,7 @@ function loadSource(args: JsonObject, ctx: McpToolContext, opts: { sceneOk: bool
     warnings.push('Project mesh is in local coordinates; its object transform is reported in the source, not baked (diagnose/repair preserve the editable scene).');
   }
   return {
-    mesh, scene, sceneMeshId: meshId,
+    mesh, scene, sceneMeshId: meshId, sceneRaw, sceneSourceShape,
     source: { kind: 'project', project, mesh_id: meshId, ...(chosenObject ? { object_id: chosenObject } : {}) },
     warnings,
   };
@@ -573,10 +698,16 @@ const allowBrokenProp: JsonSchema = {
 function assertProcessable(loaded: LoadedMesh, toolName: string, allowBroken: boolean): string[] {
   const report = diagnoseMesh(loaded.mesh);
   // Info-severity entries are legitimate states (seam-split boundaries on
-  // a geometrically closed mesh), never a rejection reason.
+  // a geometrically closed mesh), never a rejection reason. Collision
+  // proxies (hull/AABB/sphere/...) do not need manifold vertices, and
+  // simplification legitimately produces pinched vertices, so
+  // optimise -> collision chaining must not reject on that alone (QA B);
+  // re-simplifying a pinched mesh (optimise/LOD) stays rejected.
+  const rejectingWarnings = toolName === 'geometry.collision'
+    ? ['duplicate-faces', 'degenerate-faces', 'open-boundaries', 'small-holes']
+    : ['duplicate-faces', 'degenerate-faces', 'open-boundaries', 'small-holes', 'non-manifold-vertices'];
   const rejecting = report.issues.filter((i) => i.severity === 'error' ||
-    (i.severity === 'warning' &&
-      ['duplicate-faces', 'degenerate-faces', 'open-boundaries', 'small-holes', 'non-manifold-vertices'].includes(i.category)));
+    (i.severity === 'warning' && rejectingWarnings.includes(i.category)));
   const summary = report.issues
     .filter((i) => i.severity !== 'info')
     .map((i) => `diagnose: ${i.severity} ${i.category} x${i.count}`);
@@ -625,7 +756,8 @@ export function createGeometryTools(): McpToolDefinition[] {
       'Diagnose a broken or healthy mesh (inline, saved project, or workspace GLB) without modifying anything. ' +
       'Reports duplicate/degenerate/invalid faces, non-manifold edges, open boundaries and small holes, winding ' +
       'conflicts, missing/invalid normals and UVs, disconnected components and suspicious scale, each with counts, ' +
-      'samples, severity and a recommended repair. Never throws on broken mesh content.',
+      'samples, severity and a recommended repair. Never throws on broken mesh content. ' +
+      'Read-only unless output_name is given, which writes a new JSON report file.',
       { ...sourceProps, ...diagnoseProps, output_name: basename }, [],
       async (args, ctx) => {
         const loaded = loadSource(args, ctx, { sceneOk: true });
@@ -655,7 +787,7 @@ export function createGeometryTools(): McpToolDefinition[] {
         }
         ctx.progress({ progress: 1, total: 1, message: 'Diagnosed' });
         return result;
-      }, true),
+      }),
 
     tool('geometry.repair', 'Repair mesh',
       'Repair a copy of a broken mesh (the original is never mutated). Conservative mode merges compatible ' +
@@ -676,7 +808,9 @@ export function createGeometryTools(): McpToolDefinition[] {
         include_mesh: { type: 'boolean', description: 'Also return the repaired mesh inline (small meshes only).' },
       }, ['output_name'],
       async (args, ctx) => {
-        const loaded = loadSource(args, ctx, { sceneOk: true });
+        if (args.force_merge_seams === true && args.mode !== 'advanced')
+          fail('invalid_arguments', 'force_merge_seams is advanced-mode only; pass mode:"advanced" or drop it.');
+        const loaded = loadSource(args, ctx, { sceneOk: true, strictInline: true });
         const options: RepairOptions = {
           ...diagnoseOptions(args),
           mode: (args.mode as 'conservative' | 'advanced' | undefined) ?? 'conservative',
@@ -692,10 +826,22 @@ export function createGeometryTools(): McpToolDefinition[] {
         const outputName = String(args.output_name);
         if (loaded.scene && !loaded.sceneMeshId) {
           const { scene, results, before, after } = repairScene(loaded.scene, options);
-          const projectFile = writeJsonFile(ctx, `projects/${outputName}.veltris.json`, scene);
+          // Write back in the shape the source file used: a native
+          // vertices/faces project must stay one, or project.open cannot
+          // reopen the repaired file (QA B).
+          let record: unknown = scene;
+          const writeWarnings = [...loaded.warnings];
+          if (loaded.sceneSourceShape && loaded.sceneRaw) {
+            const converted = sceneToSourceShape(loaded.sceneRaw, scene);
+            record = converted.record;
+            if (converted.droppedHistory.length)
+              writeWarnings.push(`Repair changed mesh buffers, so the generator/modifier history was dropped for: ${converted.droppedHistory.join(', ')}. ` +
+                'The repaired geometry is baked into the new project; parametric editing of those meshes starts fresh.');
+          }
+          const projectFile = writeJsonFile(ctx, `projects/${outputName}.veltris.json`, record);
           const report = {
             tool: 'geometry.repair', source: loaded.source, mode: options.mode,
-            warnings: loaded.warnings,
+            warnings: writeWarnings,
             before: { totals: before.totals, summary: before.summary },
             after: { totals: after.totals, summary: after.summary },
             meshes: [...results.entries()].map(([id, r]) => ({
@@ -726,7 +872,17 @@ export function createGeometryTools(): McpToolDefinition[] {
           before: reportSummary(result.before), after: reportSummary(result.after),
           partial: !result.after.healthy,
           files,
-          ...(args.include_mesh === true ? { mesh: result.mesh } : {}),
+          // Inline-mesh shape only, so the result feeds verbatim into
+          // geometry.optimise/lod/collision/diagnose mesh input (project
+          // meshes otherwise carry id/materialId/transform, which the
+          // closed inline schema rejects) (QA B).
+          ...(args.include_mesh === true ? { mesh: {
+            name: result.mesh.name ?? loaded.mesh.name,
+            positions: result.mesh.positions, indices: result.mesh.indices,
+            ...(result.mesh.normals?.length ? { normals: result.mesh.normals } : {}),
+            ...(result.mesh.uvs?.length ? { uvs: result.mesh.uvs } : {}),
+            ...(result.mesh.faceMaterialIds ? { faceMaterialIds: result.mesh.faceMaterialIds } : {}),
+          } } : {}),
         };
         const reportFile = writeJsonFile(ctx, `exports/geometry/${base}-repair.json`,
           { ...report, vertexSource: result.vertexSource, faceSource: result.faceSource });
@@ -752,7 +908,10 @@ export function createGeometryTools(): McpToolDefinition[] {
         allow_broken: allowBrokenProp,
       }, ['output_name'],
       async (args, ctx) => {
-        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true });
+        if (args.lossless_only === true &&
+            ['preset', 'target_ratio', 'target_triangles', 'max_error'].some((k) => args[k] !== undefined))
+          fail('invalid_arguments', 'lossless_only cannot combine with preset/target_ratio/target_triangles/max_error (they would be silently ignored).');
+        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
         const gateWarnings = assertProcessable(loaded, 'geometry.optimise', args.allow_broken === true);
         const preset = (args.preset as PresetName | undefined) ?? 'balanced';
         ctx.progress({ progress: 0, total: 1, message: 'Optimising' });
@@ -805,12 +964,15 @@ export function createGeometryTools(): McpToolDefinition[] {
         allow_broken: allowBrokenProp,
       }, ['output_name'],
       async (args, ctx) => {
-        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true });
+        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
         const gateWarnings = assertProcessable(loaded, 'geometry.lod', args.allow_broken === true);
         const preset = (args.preset as PresetName | undefined) ?? 'balanced';
         const ratios = args.ratios as number[] | undefined;
         if (ratios && ratios.some((r) => !(r > 0 && r < 1))) {
           fail('invalid_arguments', 'ratios must each be in (0,1).');
+        }
+        if (ratios && !(ratios[0]! > ratios[1]! && ratios[1]! > ratios[2]!)) {
+          fail('invalid_arguments', 'ratios must strictly descend (LOD1 > LOD2 > LOD3), e.g. [0.5, 0.25, 0.1].');
         }
         ctx.progress({ progress: 0, total: 1, message: 'Generating LODs' });
         let chain;
@@ -856,7 +1018,10 @@ export function createGeometryTools(): McpToolDefinition[] {
         allow_broken: allowBrokenProp,
       }, ['output_name'],
       async (args, ctx) => {
-        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true });
+        if (args.kind !== undefined && args.kind !== 'auto' && args.kind !== 'decomposition' &&
+            (args.max_parts !== undefined || args.concavity !== undefined))
+          fail('invalid_arguments', 'max_parts/concavity only apply to kind:"decomposition" (or auto); they would be silently ignored here.');
+        const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
         const gateWarnings = assertProcessable(loaded, 'geometry.collision', args.allow_broken === true);
         ctx.progress({ progress: 0, total: 1, message: 'Generating collision' });
         let set;

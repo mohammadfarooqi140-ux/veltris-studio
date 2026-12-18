@@ -20,7 +20,7 @@ Read only the task text or brief file the operator supplies. Respect tighter mem
    bun --no-env-file headless/cli.ts describe session_create
    ~~~
 
-2. Setup creates the [paperweight](examples/first-scene.ts) and prints paths to the editable project and GLB. Check `ok`, protocol `veltris.headless/1` and `result.release` (`0.1.0-alpha.1`). `project: 6` indicates compatibility. Page the live command registry and compare it with the [operation index](docs/agent/capabilities.json). Before working on an existing asset, run the [hinge exercise](docs/agent/quickstart.md). No browser, dedicated GPU, model key or MCP service is needed.
+2. Setup creates the [paperweight](examples/first-scene.ts) and prints paths to the editable project and GLB. Check `ok`, protocol `veltris.headless/1` and `result.release` (`0.1.0-alpha.3` from source on this branch; published alpha.2 packages report `0.1.0-alpha.1`). `project: 6` indicates compatibility. Page the live command registry and compare it with the [operation index](docs/agent/capabilities.json). Before working on an existing asset, run the [hinge exercise](docs/agent/quickstart.md). No browser, dedicated GPU, model key or MCP service is needed.
 3. Ask only for a missing decision that materially changes the deliverable. Write down the output formats, scale, what must stay fixed, visible success criteria, acceptable cost and who can authorize expensive work.
 
 ## Match the request to an example

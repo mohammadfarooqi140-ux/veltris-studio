@@ -1,0 +1,111 @@
+{
+  "native": {
+    "name": "Gulf arcade",
+    "revision": 2,
+    "hash": "158c2bd3c526119558f02c487c315d7eba6aab0b263109e1442f31c2f34936b9",
+    "bytes": 1184390,
+    "fingerprint": "4ed2252e0c4f032364ac08d0b0e17dcb4e690ef3c63240242e8bbe6a6c9b529b",
+    "rollback": "commands[1]: object already exists: p05_duplicate_probe",
+    "txMs": [
+      174.913
+    ],
+    "authorMs": 174.94,
+    "snapshotMs": 36.016,
+    "saveMs": 92.657,
+    "reopenMs": 22.754,
+    "verifiedReload": true
+  },
+  "contacts": {
+    "walk": 111,
+    "stairs": 6,
+    "plaza": 1,
+    "seat": 1,
+    "deck": 1,
+    "hawses": 36
+  },
+  "archive": {
+    "files": 100,
+    "raw": 1140456,
+    "disk": 281668,
+    "indexBytes": 70237,
+    "sha256": "8ef44d5ec7b6d46b32ce37234bab6cc362fd9703043a751d5714e5bfa0d4d835"
+  },
+  "packed": 83.49846500000058,
+  "loadMs": 22.37686500000018,
+  "warmMs": 4.3835089999993215,
+  "district": {
+    "sourceDraws": 128,
+    "candidates": 41,
+    "draws": 26,
+    "outside": 12,
+    "culled": 0,
+    "occluded": 0,
+    "low": 3,
+    "budget": 0,
+    "charge": 803914,
+    "retained": 803914,
+    "diskReads": 42,
+    "diskBytes": 197049,
+    "cacheHits": 0
+  },
+  "warm": {
+    "sourceDraws": 128,
+    "candidates": 41,
+    "draws": 26,
+    "outside": 12,
+    "culled": 0,
+    "occluded": 0,
+    "low": 3,
+    "budget": 0,
+    "charge": 803914,
+    "retained": 803914,
+    "diskReads": 0,
+    "diskBytes": 0,
+    "cacheHits": 42
+  },
+  "constrained": {
+    "sourceDraws": 128,
+    "candidates": 125,
+    "draws": 16,
+    "outside": 40,
+    "culled": 64,
+    "occluded": 0,
+    "low": 1,
+    "budget": 4,
+    "charge": 216193,
+    "retained": 812474,
+    "diskReads": 6,
+    "diskBytes": 2836,
+    "cacheHits": 22
+  },
+  "full": {
+    "sourceDraws": 128,
+    "candidates": 128,
+    "draws": 128,
+    "outside": 0,
+    "culled": 0,
+    "occluded": 0,
+    "low": 0,
+    "budget": 0,
+    "charge": 1140456,
+    "retained": 1140456,
+    "diskReads": 52,
+    "diskBytes": 81783,
+    "cacheHits": 48
+  },
+  "tinyCache": {
+    "diskReads": 141,
+    "diskBytes": 472857,
+    "evictions": 114,
+    "hits": 0,
+    "textureReads": 2
+  },
+  "revisionEvidence": {
+    "edits": 4,
+    "kept": [
+      "p05_lot_0_shutters"
+    ],
+    "meshDigestPreserved": true,
+    "neighbourPreserved": true
+  }
+}

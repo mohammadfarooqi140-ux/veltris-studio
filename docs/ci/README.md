@@ -16,8 +16,8 @@ built fixture in-job and discards it with the runner.
 
 | Leg | Runner | Portable identity | What runs |
 | --- | --- | --- | --- |
-| `windows-x64` | `windows-latest` | `0.1.0-alpha.1-p1rc1` (published identity, rebuilt for regression only) | Source `setup --check`, `setup`, `version`; explicit native core build; portable package build and finalize; clean-temp install with the toolchain stripped from `PATH`; first scene, launcher `version` and `edit`; artifact verification. |
-| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.2` (published) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
+| `windows-x64` | `windows-latest` | `0.1.0-alpha.3` (CI candidate identity, regression only) | Source `setup --check`, `setup`, `version`; typecheck; ray-worker build + ffmpeg install; full Bun suite; Rust tests for all three crates (`core`, `geometry`, `render04`); explicit native core build; portable package build and finalize; clean-temp install with the toolchain stripped from `PATH`; first scene, launcher `version`, `edit` and MCP smoke; artifact verification; tracked-source guard. |
+| `linux-x64` | `ubuntu-24.04` | `0.1.0-alpha.3` (CI candidate identity, regression only) | Same sequence, producing the `.tar.gz` package and extensionless installer. |
 
 Both legs pin Bun 1.4.5 and Rust 1.90.0. The packaged Bun runtime is the
 official release ZIP for the target, verified against a SHA-256 pin in the

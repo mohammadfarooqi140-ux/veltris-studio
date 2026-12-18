@@ -136,7 +136,15 @@ export function simplifyMesh(input: OptMesh, options: SimplifyOptions = {}): { m
   const before = { vertices: vertCount(input), triangles: triCount(input) };
   let target = before.triangles;
   let targetReason: SimplifyReport['stoppedReason'] = 'already-at-target';
-  if (options.targetTriangles !== undefined) { target = Math.max(1, Math.floor(options.targetTriangles)); targetReason = 'target-triangles'; }
+  if (options.targetTriangles !== undefined) {
+    if (!Number.isFinite(options.targetTriangles) || options.targetTriangles < 1)
+      throw new Error('targetTriangles must be a finite number >= 1');
+    target = Math.floor(options.targetTriangles); targetReason = 'target-triangles';
+  }
+  if (options.featureWeight !== undefined && !(Number.isFinite(options.featureWeight) && options.featureWeight >= 0))
+    throw new Error('featureWeight must be a finite number >= 0');
+  if (options.sharpAngleDeg !== undefined && !(Number.isFinite(options.sharpAngleDeg) && options.sharpAngleDeg >= 0 && options.sharpAngleDeg <= 180))
+    throw new Error('sharpAngleDeg must be a finite number in [0,180]');
   const ratio = options.targetRatio ?? (options.targetPercent !== undefined ? options.targetPercent / 100 : undefined);
   if (ratio !== undefined) {
     if (!(ratio > 0 && ratio <= 1)) throw new Error('targetRatio must be in (0,1] / targetPercent in (0,100]');
@@ -298,6 +306,10 @@ export function simplifyMesh(input: OptMesh, options: SimplifyOptions = {}): { m
     for (const fi of nodes[a].faces) if (faces[fi].alive) (faces[fi].nodes.includes(b) ? shared : affected).push(fi);
     for (const fi of nodes[b].faces) if (faces[fi].alive && !faces[fi].nodes.includes(a)) affected.push(fi);
     if (shared.length > 2) { rejectedLink++; continue; } // non-manifold edge: leave it alone
+    // A collapse kills every shared face; never let it empty a non-empty
+    // mesh (e.g. a tetrahedron asked for 1 triangle stops at 2, honestly
+    // reported as no-valid-collapse, instead of returning 0 triangles).
+    if (shared.length >= aliveTris) continue;
     // Link condition (manifold case): common neighbours must be exactly the
     // opposite vertices of the shared faces.
     const na = neighbours(a), nb = neighbours(b);

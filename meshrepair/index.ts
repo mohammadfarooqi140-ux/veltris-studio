@@ -397,6 +397,8 @@ const IMPACT: Record<Category, [string, string]> = {
 /** Diagnose one mesh. Never throws on broken mesh content; only invalid
  *  *options* throw RangeError. */
 export function diagnoseMesh(mesh: MeshInput, options: DiagnoseOptions = {}): MeshReport {
+  if (!mesh || typeof mesh !== 'object')
+    throw new TypeError('diagnoseMesh: mesh must be an object with positions and indices arrays');
   checkOptions(options);
   const meshId = mesh.id ?? mesh.name ?? '(unnamed mesh)';
   const weldTolerance = options.weldTolerance ?? 1e-6;

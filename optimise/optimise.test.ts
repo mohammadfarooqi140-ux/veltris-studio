@@ -4,7 +4,7 @@ import {
 } from './mesh';
 import { simplifyMesh, PRESETS } from './simplify';
 import {
-  generateCollision, convexHull, collisionName, shapeToMesh, decomposeConvex,
+  generateCollision, convexHull, convexShape, aabbShape, collisionName, shapeToMesh, decomposeConvex,
 } from './collision';
 import { generateLods } from './lod';
 import { writeGlb } from './glb';
@@ -53,19 +53,19 @@ describe('QEM simplification', () => {
     const byCount = simplifyMesh(m, { targetTriangles: 200 });
     expect(byCount.report.after.triangles).toBeLessThanOrEqual(202);
     expect(byCount.report.stoppedReason).toBe('target-triangles');
-  });
+  }, 60_000);
   test('max-error mode stops early with small deviation', () => {
     const m = displacedSphere('s', 48, 32);
     const { mesh, report } = simplifyMesh(m, { targetRatio: 0.05, maxError: 0.002 });
     expect(report.stoppedReason).toBe('max-error');
     expect(report.achievedRatio).toBeGreaterThan(0.05);
     expect(measureDeviation(m, mesh, 1500).sampledMean).toBeLessThan(0.01);
-  });
+  }, 60_000);
   test('deviation grows as ratio shrinks (measured, monotonic-ish)', () => {
     const m = displacedSphere('s', 48, 32);
     const dev = (r: number) => measureDeviation(m, simplifyMesh(m, { targetRatio: r }).mesh, 1500).sampledMax;
     expect(dev(0.5)).toBeLessThan(dev(0.12));
-  });
+  }, 60_000);
   test('material boundaries and uvs survive; materials never change per-face set', () => {
     const m = gear();
     const { mesh } = simplifyMesh(m, { targetRatio: 0.5, ...PRESETS.balanced.simplify });
@@ -136,7 +136,7 @@ describe('collision', () => {
     for (const kind of ['aabb', 'obb', 'sphere', 'capsule', 'convex'] as const) {
       const s = generateCollision(m, { kind }).shapes[0];
       expect(s.volume).toBeGreaterThan(0);
-      expect(s.maxVertexOutside).toBeLessThan(0.05); // hull face-cap shrink, measured 0.044 on Windows CI
+      expect(s.maxVertexOutside).toBeLessThan(1e-8); // capped convex is conservative (was 0.08931 outside on torus)
       expect(s.volumeRatio).not.toBeNull();
       expect(triCount(shapeToMesh(s))).toBeGreaterThan(0);
     }
@@ -147,7 +147,58 @@ describe('collision', () => {
     // Convex is the tightest of the set on a torus.
     const convex = generateCollision(m, { kind: 'convex' }).shapes[0];
     expect(convex.volume).toBeLessThan(aabb.volume);
+    expect(triCount(shapeToMesh(convex))).toBeLessThanOrEqual(512);
+    expect(meshStats(shapeToMesh(convex)).watertight).toBe(true);
+  }, 60_000);
+  test('conservative low-face hull preserves bounds and rejects impossible budgets', () => {
+    const m = torus('tight', 36, 16);
+    const proxy = convexShape(m, 'tight', { maxFaces: 12 });
+    expect(triCount(shapeToMesh(proxy))).toBeLessThanOrEqual(12);
+    expect(proxy.maxVertexOutside).toBeLessThan(1e-8);
+    expect(proxy.volume).toBeLessThanOrEqual(generateCollision(m, { kind: 'aabb' }).shapes[0].volume + 1e-9);
+    expect(() => convexShape(m, 'impossible', { maxFaces: 3 })).toThrow(/maxFaces/);
   });
+  test('capped convex contains concave/thin/rotated/mechanical/dense/disconnected/degenerate inputs within budget', () => {
+    const rot = (m: ReturnType<typeof torus>) => ({ ...m, positions: m.positions.flatMap((_, i, a) =>
+      i % 3 ? [] : [0.36 * a[i] - 0.48 * a[i + 1] + 0.8 * a[i + 2] + 10,
+                    0.8 * a[i] + 0.6 * a[i + 1] - 5,
+                    -0.48 * a[i] + 0.64 * a[i + 1] + 0.6 * a[i + 2] + 3]) });
+    const thin = displacedSphere('thin', 48, 32);
+    thin.positions = thin.positions.map((v, i) => i % 3 === 1 ? v * 0.02 : v);
+    const degenerate = displacedSphere('deg', 40, 28);
+    degenerate.indices.push(0, 0, 0, 1, 1, 2, 3, 3, 3); // zero-area faces must not break the proxy
+    const cases: [string, ReturnType<typeof torus>, number][] = [
+      ['concave-torus', torus('concave', 48, 24), 512],
+      ['concave-tight', torus('concave', 48, 24), 64],
+      ['thin', thin, 64],
+      ['rotated', rot(torus('rot', 48, 24)), 128],
+      ['mechanical-gear', gear('mech', 40, 0.08, 0.5), 64],
+      ['high-density', displacedSphere('dense', 72, 48), 128],
+      ['disconnected', mergeMeshes([
+        { mesh: displacedSphere('a', 32, 22) },
+        { mesh: displacedSphere('b', 32, 22), translate: [4, 1, 0] },
+        { mesh: gear('c'), translate: [-4, 0, 2] },
+      ]), 96],
+      ['degenerate-faces', degenerate, 64],
+    ];
+    for (const [label, mesh, cap] of cases) {
+      const proxy = convexShape(mesh, label, { maxFaces: cap });
+      const proxyMesh = shapeToMesh(proxy);
+      expect(triCount(proxyMesh), label).toBeLessThanOrEqual(cap);
+      expect(proxy.maxVertexOutside, label).toBeLessThan(1e-7);
+      expect(meshStats(proxyMesh).watertight, label).toBe(true);
+      expect(proxy.volume, label)
+        .toBeLessThanOrEqual(generateCollision(mesh, { kind: 'aabb' }).shapes[0].volume * (1 + 1e-9));
+    }
+    // Degenerate budget / geometry fail clearly, never a false enclosure.
+    try {
+      const tiny = convexShape(torus('x', 24, 12), 'x', { maxFaces: 4 });
+      expect(triCount(shapeToMesh(tiny))).toBeLessThanOrEqual(4);
+      expect(tiny.maxVertexOutside).toBeLessThan(1e-7);
+    } catch (e) { expect(String(e)).toMatch(/maxFaces/); }
+    const flat = { name: 'flat', positions: [0,0,0, 1,0,0, 1,1,0, 0,1,0], indices: [0,1,2, 0,2,3] };
+    expect(() => convexShape(flat, 'flat', { maxFaces: 12 })).toThrow();
+  }, 60_000);
   test('decomposition: concave bracket splits, convex-ish sphere does not shatter', () => {
     const bracket = decomposeConvex(lBracket(), 'l-bracket', { maxParts: 8 });
     expect(bracket.length).toBeGreaterThanOrEqual(2);
@@ -157,7 +208,7 @@ describe('collision', () => {
     expect(sphere.length).toBeLessThanOrEqual(2);
     const capped = decomposeConvex(torus('t', 48, 24), 't', { maxParts: 3, concavity: 0.01 });
     expect(capped.length).toBeLessThanOrEqual(3);
-  });
+  }, 60_000);
   test('naming conventions + usage guidance', () => {
     expect(collisionName('crate', 'convex', 0, 'godot')).toBe('crate-convcolonly');
     expect(collisionName('crate', 'decomposition', 2, 'godot')).toBe('crate_col2-convcolonly');
@@ -181,7 +232,7 @@ describe('LOD chain', () => {
       expect(chain.levels[i].name).toBe(`s_LOD${i}`);
     }
     expect(chain.levels[3].deviation!.sampledMax).toBeGreaterThan(chain.levels[1].deviation!.sampledMax);
-  });
+  }, 60_000);
   test('presets are transparent data', () => {
     for (const preset of Object.values(PRESETS)) {
       expect(preset.lodRatios.length).toBe(3);
@@ -209,5 +260,58 @@ describe('export + render evidence primitives', () => {
     const chain = generateLods(torus('t', 40, 20), { measureDeviation: false });
     const sheet = renderLodSheet(chain.levels, { width: 120, height: 90 });
     expect(sheet.length).toBeGreaterThan(1000);
+  });
+});
+
+describe('defensive validation (QA E)', () => {
+  const tetra = { name: 't', positions: [0,0,0, 1,0,0, 0,1,0, 0,0,1], indices: [0,2,1, 0,1,3, 1,2,3, 2,0,3] };
+  test('non-finite normals/uvs are rejected, not propagated', () => {
+    expect(() => optimiseVertices({ ...tetra, normals: new Array(12).fill(NaN) })).toThrow(/non-finite normal/);
+    expect(() => optimiseVertices({ ...tetra, uvs: new Array(8).fill(Infinity) })).toThrow(/non-finite uv/);
+  });
+  test('simplify rejects impossible targets and never returns an empty mesh', () => {
+    for (const targetTriangles of [0, -5, NaN, Infinity])
+      expect(() => simplifyMesh(tetra, { targetTriangles })).toThrow(/targetTriangles/);
+    expect(() => simplifyMesh(tetra, { featureWeight: NaN })).toThrow(/featureWeight/);
+    expect(() => simplifyMesh(tetra, { sharpAngleDeg: 999 })).toThrow(/sharpAngleDeg/);
+    const r = simplifyMesh(tetra, { targetTriangles: 1 });
+    expect(r.report.after.triangles).toBeGreaterThan(0);
+    expect(r.mesh.indices.length).toBe(r.report.after.triangles * 3);
+  });
+  test('collision/lod/hull reject unknown enums and non-finite points clearly', () => {
+    expect(() => generateCollision(tetra, { kind: 'bogus' as never })).toThrow(/unknown kind/);
+    expect(() => generateCollision(tetra, { usage: 'bogus' as never })).toThrow(/unknown usage/);
+    expect(() => generateCollision(tetra, { convention: 'bogus' as never })).toThrow(/unknown convention/);
+    expect(() => generateLods(tetra, { preset: 'bogus' as never })).toThrow(/unknown preset/);
+    expect(() => convexHull([[0,0,0],[1,0,0],[0,1,0],[0,0,NaN]])).toThrow(/finite/);
+  });
+});
+
+describe('QA-A far-from-origin regressions', () => {
+  const shift = (m: ReturnType<typeof torus>, t: [number, number, number]) => ({
+    ...m, normals: undefined,
+    positions: m.positions.map((x, i) => x + t[i % 3]),
+  });
+  test('signed volume is translation-invariant (no origin cancellation)', () => {
+    const cube = {
+      positions: [0,0,0, 1,0,0, 1,1,0, 0,1,0, 0,0,1, 1,0,1, 1,1,1, 0,1,1],
+      indices: [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 2,3,7, 2,7,6, 0,4,7, 0,7,3, 1,2,6, 1,6,5],
+    };
+    for (const t of [[0, 0, 0], [1e6, -2e6, 5e5], [1e8, 1e8, 1e8]] as const) {
+      const moved = { ...cube, positions: cube.positions.map((x, i) => x + t[i % 3]) };
+      expect(meshStats(moved).signedVolume).toBeCloseTo(1, 9);
+    }
+  });
+  test('capped convex hull far from origin: real hull, sane volume/ratio, contained', () => {
+    const far = shift(torus(), [1e6, -2e6, 5e5]);
+    const shape = convexShape(far, 'far-torus', { maxFaces: 512 });
+    expect(shape.mesh!.indices.length / 3).toBeLessThanOrEqual(512);
+    expect(shape.maxVertexOutside).toBe(0);
+    // Not the AABB box fallback, and a containing proxy cannot be
+    // smaller than the mesh it contains.
+    expect(shape.volume).toBeLessThan(aabbShape(far, 'x').volume);
+    expect(shape.volumeRatio).not.toBeNull();
+    expect(shape.volumeRatio!).toBeGreaterThan(1);
+    expect(shape.volume).toBeCloseTo(convexShape(torus(), 'near', { maxFaces: 512 }).volume, 1);
   });
 });

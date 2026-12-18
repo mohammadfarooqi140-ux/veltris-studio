@@ -118,6 +118,7 @@ candidate build.
 | --- | --- | --- |
 | MCP stdio, legacy `2025-11-25` (+ `2025-06-18`, `2025-03-26`, `2024-11-05`) | VERIFIED locally | Genuine client-handshake protocol tests (`headless/mcp/mcp.test.ts`), QA harness, full workflow E2E over stdio |
 | MCP stdio, modern `2026-07-28` (stateless, `server/discover`) | VERIFIED locally | Same protocol tests, modern-era cases; no third-party modern client tested yet |
-| Codex / Claude Code / Cursor config snippets | FORMAT ONLY | Snippets documented in [mcp-clients.md](mcp-clients.md); no live third-party client session verified yet |
+| Codex (genuine installed CLI, Windows) | VERIFIED for exercised subset | Live discovery of 84 tools, 7 real MCP calls, authored objects, one isolated edit, saved project, native preview (candidate `a7e4981`, Windows QA). Other Codex workflows not inferred |
+| Claude Code / Cursor config snippets | FORMAT ONLY / UNTESTED | Snippets documented in [mcp-clients.md](mcp-clients.md); no live Claude or Cursor session verified yet |
 | Geometry GLB outputs (repair/optimise/LOD/collision) | FORMAT ONLY | Structural GLB validation + reopen checks locally; Godot LOD/collision naming follows the verified `-convcolonly` convention, but candidate outputs have not been re-imported into Godot/Unity/Blender/Unreal |
 | Godot 4.8 / Unity / Blender / Unreal (scene export) | Unchanged | Exactly the verified scope at the top of this page; alpha.3 does not change the scene exporter |

@@ -155,7 +155,7 @@ jobs:
           set -euo pipefail
           bun --no-env-file --no-install test
 
-      - name: Rust tests (core + geometry)
+      - name: Rust tests (core + geometry + render04)
         shell: bash
         env:
           CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/veltris-src"
@@ -163,6 +163,7 @@ jobs:
           set -euo pipefail
           cargo test --locked --manifest-path core/Cargo.toml --target-dir core/target
           cargo test --locked --manifest-path geometry/Cargo.toml --target-dir geometry/target
+          cargo test --locked --manifest-path render04/Cargo.toml --target-dir render04/target
 
       - name: Build native core (explicit)
         env:

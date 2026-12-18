@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Workspace } from '../headless/mcp/workspace';
+import { validateAgainstSchema } from '../headless/mcp/registry';
 import type { JsonObject, McpToolContext } from '../headless/mcp/types';
 import { createGeometryTools, parseGlbMeshes } from './geometry-tools';
 
@@ -72,6 +73,85 @@ test('optimise/LOD/collision reject the broken cube; allow_broken is loud', asyn
     });
     expect((optimised.files as JsonObject[]).map((f) => String(f.file)))
       .toContain('exports/geometry/qa2-optimised.glb');
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('repaired inline geometry round-trips through the advertised schema with its face material IDs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'veltris-inline-roundtrip-'));
+  try {
+    const broken = brokenCube();
+    const faceMaterialIds = broken.indices.filter((_, i) => i % 3 === 0).map(() => 'sandstone');
+    const repaired = await call(dir, 'geometry.repair', {
+      mesh: { ...broken, faceMaterialIds }, mode: 'advanced', output_name: 'roundtrip', include_mesh: true,
+    });
+    const mesh = repaired.mesh as JsonObject;
+    const ids = mesh.faceMaterialIds as string[];
+    expect(ids).toHaveLength((mesh.indices as number[]).length / 3);
+    expect(ids.every(id => id === 'sandstone')).toBe(true);
+    const diagnose = { mesh };
+    expect(validateAgainstSchema(tools.get('geometry.diagnose')!.inputSchema, diagnose)).toEqual([]);
+    const report = await call(dir, 'geometry.diagnose', diagnose);
+    expect(report.report).toBeDefined();
+    const opt = { mesh, output_name: 'roundtrip-optimised', lossless_only: true };
+    expect(validateAgainstSchema(tools.get('geometry.optimise')!.inputSchema, opt)).toEqual([]);
+    const output = await call(dir, 'geometry.optimise', opt);
+    const file = String((output.files as JsonObject[])[0]!.file);
+    const parts = parseGlbMeshes(readFileSync(join(dir, file))).meshes;
+    expect(parts.flatMap(part => part.faceMaterialIds ?? [])).toContain('sandstone');
+    await expect(call(dir, 'geometry.diagnose', { mesh: { ...mesh, faceMaterialIds: [null] } })).rejects.toThrow('one material ID');
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+
+test('inline face materials: missing/repeated/file routes chain repair->optimise+collision; malformed rejected', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'veltris-inline-materials-'));
+  try {
+    const cube = () => {
+      const b = brokenCube();
+      // Valid closed cube: brokenCube positions 0-7 with the full 12-triangle index set.
+      return { name: 'cube', positions: b.positions.slice(0, 24),
+        indices: [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 2,3,7, 2,7,6, 0,4,7, 0,7,3, 1,2,6, 1,6,5] };
+    };
+    // Missing faceMaterialIds: repair inline output still chains.
+    const repairedMissing = await call(dir, 'geometry.repair', {
+      mesh: cube(), mode: 'advanced', output_name: 'missing', include_mesh: true,
+    });
+    const missingMesh = repairedMissing.mesh as JsonObject;
+    await call(dir, 'geometry.optimise', { mesh: missingMesh, output_name: 'missing-opt', lossless_only: true });
+    const missingCol = await call(dir, 'geometry.collision', { mesh: missingMesh, output_name: 'missing-col', kind: 'convex' });
+    expect((missingCol.shapes as JsonObject[])[0]!.maxVertexOutside as number).toBeLessThan(1e-7);
+
+    // Repeated + null materials survive repair -> optimise (GLB) and collision.
+    const ids = cube().indices.filter((_, i) => i % 3 === 0)
+      .map((_, i) => i % 3 === 0 ? 'ceramic' : i % 3 === 1 ? 'steel' : null);
+    const repaired = await call(dir, 'geometry.repair', {
+      mesh: { ...cube(), faceMaterialIds: ids }, mode: 'advanced', output_name: 'repeated', include_mesh: true,
+    });
+    const mesh = repaired.mesh as JsonObject;
+    expect(new Set(mesh.faceMaterialIds as (string | null)[])).toEqual(new Set(['ceramic', 'steel', null]));
+    const opt = await call(dir, 'geometry.optimise', { mesh, output_name: 'repeated-opt', lossless_only: true });
+    const optFile = String((opt.files as JsonObject[])[0]!.file);
+    const optIds = parseGlbMeshes(readFileSync(join(dir, optFile))).meshes
+      .flatMap(part => part.faceMaterialIds ?? []);
+    expect(optIds).toContain('ceramic');
+    expect(optIds).toContain('steel');
+    const col = await call(dir, 'geometry.collision', { mesh, output_name: 'repeated-col', kind: 'convex' });
+    expect((col.shapes as JsonObject[])[0]!.maxVertexOutside as number).toBeLessThan(1e-7);
+
+    // File route: the repaired GLB on disk chains into both tools too.
+    const glb = (repaired.files as JsonObject[]).map(f => String(f.file)).find(f => f.endsWith('.glb'))!;
+    await call(dir, 'geometry.optimise', { glb, output_name: 'file-opt', lossless_only: true });
+    await call(dir, 'geometry.collision', { glb, output_name: 'file-col', kind: 'convex' });
+
+    // Malformed faceMaterialIds are rejected, never silently dropped.
+    for (const bad of [[null], 'ceramic', [42, ...ids.slice(1)], ['x'.repeat(1025), ...ids.slice(1)]]) {
+      await expect(call(dir, 'geometry.diagnose', { mesh: { ...mesh, faceMaterialIds: bad } }))
+        .rejects.toThrow('one material ID');
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

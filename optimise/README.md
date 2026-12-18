@@ -62,8 +62,7 @@ generateCollision(mesh, { kind: 'obb' });                   // aabb|obb|sphere|c
 - **Collision** — AABB; OBB (PCA frame via Jacobi eigendecomposition, kept
   only if it beats the AABB); Ritter sphere; capsule (principal axis,
   segment-shrink search, contains every vertex); convex hull (incremental,
-  face-capped at 512 by QEM with the inward shrink measured as
-  `maxVertexOutside`); approximate convex decomposition (recursive
+  face-capped at 512 by QEM, re-hulling and conservative expansion); approximate convex decomposition (recursive
   plane-split against a concavity-depth measure, `maxParts`/`concavity`
   targets, split rejected if it does not improve the worst child).
   Every shape reports volume, volume ratio vs the mesh (closed meshes only),
@@ -107,9 +106,10 @@ huge overlapping hulls (measured in the evidence run) — generate per prop.
 - Decomposition is a plane-split approximation, not V-HACD: no
   voxelisation, no optimality, parts may overlap, thin diagonal features
   split poorly. A bumpy-but-convex mesh correctly stays one part.
-- Hull face-capping shrinks the proxy slightly inward; the amount is
-  measured per shape (`maxVertexOutside`), and `maxFaces: Infinity`
-  restores the exact hull.
+- Capped convex hulls enclose the source points. If the reduced fit cannot
+  be trusted or would be larger than the source AABB, it falls back to
+  the enclosing box where the face cap permits; smaller impossible caps
+  fail with a clear error. `maxFaces: Infinity` restores the exact hull.
 - UVs: survivor uv is kept; a disjoint uv island far from the survivor's
   keeps its own vertex rather than smearing. Texture-space distortion is
   not optimised (no attribute quadrics).

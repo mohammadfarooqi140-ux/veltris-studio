@@ -36,6 +36,12 @@ export const MCP_DEDUPED_SCENE_TOOLS: Readonly<Record<string, string>> = {
   render_stats: 'project.inspect',
 };
 
+/** Scene tools that write new workspace files without mutating the scene. */
+const FILE_WRITING_TOOLS = new Set([
+  'render_preview', 'render_final', 'inspect_views', 'animation_preview',
+  'export_glb', 'export_exchange',
+]);
+
 /** Scene tools whose native work can legitimately run for minutes. */
 const LONG_TOOLS = new Set([
   'render_final', 'inspect_views', 'export_exchange', 'import_glb',
@@ -46,18 +52,20 @@ function adaptSchema(tool: ToolDef): JsonSchema {
   const properties: Record<string, JsonSchema> = {};
   for (const [key, prop] of Object.entries(tool.inputSchema.properties)) {
     properties[key] = {
-      type: prop.type as JsonSchema['type'],
+      // type omitted for union/nullable inputs (scale, parent_id,
+      // material_id): the schema subset has no anyOf, so the handler
+      // validates those itself (QA B).
+      ...(prop.type ? { type: prop.type as JsonSchema['type'] } : {}),
       ...(prop.description ? { description: prop.description } : {}),
       ...(prop.enum ? { enum: prop.enum } : {}),
       ...(prop.items ? { items: { type: prop.items.type as JsonSchema['type'] } } : {}),
-    };
-  }
-  // Handlers for these read dry_run even though the registry schema omitted
-  // it; advertise what the handler actually accepts.
-  if ((tool.name === 'import_glb' || tool.name === 'material_craft') && !properties.dry_run) {
-    properties.dry_run = {
-      type: 'boolean',
-      description: 'Stage and preview the candidate, commit nothing',
+      ...(prop.minItems !== undefined ? { minItems: prop.minItems } : {}),
+      ...(prop.maxItems !== undefined ? { maxItems: prop.maxItems } : {}),
+      ...(prop.minimum !== undefined ? { minimum: prop.minimum } : {}),
+      ...(prop.maximum !== undefined ? { maximum: prop.maximum } : {}),
+      ...(prop.minLength !== undefined ? { minLength: prop.minLength } : {}),
+      ...(prop.maxLength !== undefined ? { maxLength: prop.maxLength } : {}),
+      ...(prop.pattern ? { pattern: prop.pattern } : {}),
     };
   }
   return {
@@ -111,9 +119,14 @@ export function createSceneMcpTools(scene: SceneTools): McpToolDefinition[] {
       description: `[${tool.category}] ${tool.description}`,
       inputSchema: adaptSchema(tool),
       annotations: {
-        readOnlyHint: !tool.mutating,
-        destructiveHint: tool.name === 'delete_object' || tool.name === 'animation_clear',
-        idempotentHint: !tool.mutating,
+        // File-writing tools are not read-only even though they do not
+        // mutate the scene: hosts may auto-approve readOnlyHint tools, and
+        // a render/export writes new files (and fails if they exist, so it
+        // is not idempotent either) (QA B).
+        readOnlyHint: !tool.mutating && !FILE_WRITING_TOOLS.has(tool.name),
+        destructiveHint: tool.name === 'delete_object' || tool.name === 'animation_clear'
+          || tool.name === 'scene_rollback',
+        idempotentHint: !tool.mutating && !FILE_WRITING_TOOLS.has(tool.name),
         openWorldHint: false,
       },
       ...(LONG_TOOLS.has(tool.name) ? { timeoutMs: 900_000 } : {}),

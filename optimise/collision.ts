@@ -192,6 +192,9 @@ export function capsuleShape(mesh: OptMesh, name: string): CollisionShape {
  * message instead of returning garbage.
  */
 export function convexHull(pointsIn: Vec3[], name = 'hull'): OptMesh {
+  for (const p of pointsIn)
+    if (!p || p.length !== 3 || !p.every(Number.isFinite))
+      throw new Error('convexHull: every point must be [x,y,z] finite numbers');
   const seen = new Map<string, Vec3>();
   for (const p of pointsIn) seen.set(p.map(x => x.toFixed(9)).join(','), p);
   const points = [...seen.values()];
@@ -265,30 +268,78 @@ export function convexHull(pointsIn: Vec3[], name = 'hull'): OptMesh {
 }
 
 export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: number } = {}): CollisionShape {
-  let hull = convexHull(meshPoints(mesh), name);
-  // A raw hull of a smooth mesh can carry 1000+ faces — far more than a
-  // physics solver wants. Cap it by QEM-simplifying the hull itself; the
-  // price is slight inward shrink, measured below as maxVertexOutside
-  // instead of hidden. Pass maxFaces: Infinity for the exact hull.
-  const maxFaces = opts.maxFaces ?? 512;
-  if (triCount(hull) > maxFaces) {
-    hull = simplifyMesh(hull, { targetTriangles: maxFaces, featureWeight: 0 }).mesh;
-    hull.name = name;
+  const source = meshPoints(mesh);
+  let hull = convexHull(source, name);
+  const cap = Math.floor(opts.maxFaces ?? 512);
+  if (!(cap >= 4)) throw new Error('convexShape: maxFaces must allow at least four faces');
+
+  // Evaluate signed distances relative to an interior point, avoiding cancellation
+  // in the plane constant for a proxy translated far from the origin.
+  const outside = (proxy: OptMesh, origin: Vec3, dilate = false): number => {
+    let worst = dilate ? 1 : 0;
+    for (let t = 0; t < triCount(proxy); t++) {
+      const [a, b, c] = [0, 1, 2].map(k => at(proxy.positions, proxy.indices[t * 3 + k]));
+      const n = norm(cross(sub(b, a), sub(c, a)));
+      const offset = dot(n, sub(a, origin));
+      if (!(offset > 0) || !Number.isFinite(offset)) return Infinity;
+      for (const p of source) {
+        const support = dot(n, sub(p, origin));
+        worst = Math.max(worst, dilate ? support / offset : support - offset);
+      }
+    }
+    return worst;
+  };
+
+  if (triCount(hull) > cap) {
+    const bounds = aabbShape(mesh, name);
+    const st = meshStats(mesh);
+    const tolerance = st.diagonal * 1e-10;
+    let conservative: OptMesh | undefined;
+    // QEM produces a small surface, but its faces need not still be convex.
+    // Re-hull its vertices, then uniformly expand around their interior average
+    // by the largest source/face support ratio. This encloses every source point
+    // while keeping the reduced topology and outward-facing normals.
+    try {
+      // Simplify around the hull centroid, not the world origin: QEM
+      // quadrics carry plane constants ~|translation|, which cancel to
+      // zero error far from the origin and collapse arbitrarily (the
+      // conservative check then fell back to the AABB box). Translation
+      // is exact, so containment verification below is unaffected.
+      const hullCenter = centroid(hull);
+      const centred: OptMesh = {
+        ...hull, normals: undefined,
+        positions: meshPoints(hull).flatMap(p => sub(p, hullCenter)),
+      };
+      const simplified = simplifyMesh(centred, { targetTriangles: cap, featureWeight: 0 }).mesh;
+      const reduced = convexHull(meshPoints(simplified).map(p => add(p, hullCenter)), name);
+      const c = centroid(reduced);
+      const factor = outside(reduced, c, true);
+      if (Number.isFinite(factor) && triCount(reduced) <= cap) {
+        if (factor > 1) {
+          reduced.positions = meshPoints(reduced).flatMap(p => add(c, scale(sub(p, c), factor * (1 + 1e-12))));
+        }
+        const check = meshStats(reduced);
+        const volume = Math.abs(check.signedVolume);
+        if (check.watertight && volume > 0 && volume <= bounds.volume * (1 + 1e-10)
+            && outside(reduced, c) <= tolerance) conservative = reduced;
+      }
+    } catch {
+      // A degenerate capped approximation should never yield a false enclosure.
+    }
+    if (!conservative) {
+      // A box is a valid convex hull and caps pathological expansion to the
+      // original AABB. Honor smaller explicit face budgets by failing clearly.
+      if (cap < 12) throw new Error('convexShape: unable to build a conservative hull within maxFaces');
+      conservative = shapeToMesh(bounds);
+    }
+    hull = conservative;
   }
-  const st = meshStats(hull);
-  const volume = Math.abs(st.signedVolume);
-  // Verify containment: every source vertex inside (or on) every hull plane.
-  let maxOutside = 0;
-  const planes: { n: Vec3; d: number }[] = [];
-  for (let t = 0; t < triCount(hull); t++) {
-    const [a, b, c] = [0, 1, 2].map(k => at(hull.positions, hull.indices[t * 3 + k]));
-    const n = norm(cross(sub(b, a), sub(c, a)));
-    planes.push({ n, d: -dot(n, a) });
-  }
-  for (const p of meshPoints(mesh)) for (const pl of planes) maxOutside = Math.max(maxOutside, dot(pl.n, p) + pl.d);
+
+  const center = centroid(hull);
+  const volume = Math.abs(meshStats(hull).signedVolume);
   return {
-    kind: 'convex', name, center: centroid(hull), mesh: hull, volume,
-    volumeRatio: volumeRatio(mesh, volume), maxVertexOutside: Math.max(0, maxOutside),
+    kind: 'convex', name, center, mesh: hull, volume,
+    volumeRatio: volumeRatio(mesh, volume), maxVertexOutside: outside(hull, center),
   };
 }
 
@@ -424,6 +475,12 @@ export interface CollisionOptions {
  */
 export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): CollisionSet {
   validateMesh(mesh);
+  if (opts.kind !== undefined && !['auto', 'aabb', 'obb', 'sphere', 'capsule', 'convex', 'decomposition'].includes(opts.kind))
+    throw new Error(`generateCollision: unknown kind ${JSON.stringify(opts.kind)}`);
+  if (opts.usage !== undefined && !['static', 'dynamic', 'character', 'trigger'].includes(opts.usage))
+    throw new Error(`generateCollision: unknown usage ${JSON.stringify(opts.usage)}`);
+  if (opts.convention !== undefined && !['godot', 'unreal', 'plain'].includes(opts.convention))
+    throw new Error(`generateCollision: unknown convention ${JSON.stringify(opts.convention)}`);
   const base = mesh.name ?? 'mesh';
   const usage = opts.usage ?? 'static';
   const convention = opts.convention ?? 'godot';

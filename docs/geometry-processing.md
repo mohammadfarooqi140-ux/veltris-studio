@@ -18,7 +18,7 @@ Every geometry tool takes exactly one source:
 
 | Source | Meaning |
 | --- | --- |
-| `mesh` | Inline `{name?, positions, indices, normals?, uvs?}`; may be deliberately broken |
+| `mesh` | Inline `{name?, positions, indices, normals?, uvs?, faceMaterialIds?}` (`faceMaterialIds`: one material label or `null` per triangle, as returned by `geometry.repair` with `include_mesh`); may be deliberately broken |
 | `project` | Saved project basename; `mesh_id`/`object_id` select one mesh, otherwise diagnose/repair cover the whole scene |
 | `glb` | Workspace-relative `.glb` path; primitives merged, per-face materials preserved, node **world transforms baked** into the merged coordinates (hierarchy, TRS/matrix, instancing, mirrored winding; skinning/morphs use bind/base pose with a warning) |
 

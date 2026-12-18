@@ -16,6 +16,10 @@ This index is for going deeper.
 | [CLI reference](cli.md) | Invocation, discovery, safe editing, output and failure rules |
 | [TypeScript API](api.md) | Engine class, wire format, procedural rebuilds, export choices |
 | [Troubleshooting](troubleshooting.md) | Installation, request, recovery and export problems |
+| [MCP server](mcp.md) | Unreleased alpha.3 candidate: 84 tools over stdio for AI coding agents |
+| [MCP clients](mcp-clients.md) | Codex / Claude Code / Cursor configuration snippets |
+| [Geometry processing](geometry-processing.md) | Unreleased alpha.4 work in the alpha.3 candidate: diagnose, repair, optimise, LOD, collision |
+| [Compatibility](compatibility.md) | Verified editor scope (Godot 4.8) and format-only surfaces |
 
 ## See what it makes
 

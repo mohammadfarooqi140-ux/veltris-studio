@@ -49,7 +49,9 @@ export function validateMesh(m: OptMesh): void {
   for (const x of m.positions) if (!Number.isFinite(x)) throw new Error('non-finite position');
   for (const j of m.indices) if (!Number.isInteger(j) || j < 0 || j >= n) throw new Error('index out of range: ' + j);
   if (m.normals && m.normals.length !== m.positions.length) throw new Error('normals length mismatch');
+  if (m.normals) for (const x of m.normals) if (!Number.isFinite(x)) throw new Error('non-finite normal');
   if (m.uvs && m.uvs.length !== n * 2) throw new Error('uvs length mismatch');
+  if (m.uvs) for (const x of m.uvs) if (!Number.isFinite(x)) throw new Error('non-finite uv');
   if (m.faceMaterials && m.faceMaterials.length !== triCount(m)) throw new Error('faceMaterials must have one entry per triangle');
 }
 export const cloneMesh = (m: OptMesh): OptMesh => ({
@@ -79,7 +81,13 @@ export function meshStats(m: OptMesh): MeshStats {
     const a = at(m.positions, ia), b = at(m.positions, ib), c = at(m.positions, ic);
     const cr = cross(sub(b, a), sub(c, a));
     if (len(cr) < 1e-14) degenerate++;
-    area += len(cr) / 2; volume += dot(a, cross(b, c)) / 6;
+    area += len(cr) / 2;
+    // Sum signed volume relative to the bounds corner, not the origin:
+    // dot(a, cross(b, c)) catastrophically cancels for meshes translated
+    // far from the origin (unit cube at 1e8 reported volume 8.3e7).
+    // Identical for closed meshes; open-mesh signed volume is
+    // reference-dependent either way.
+    volume += dot(sub(a, lo), cross(sub(b, lo), sub(c, lo))) / 6;
     for (const [u0, v0] of [[ia, ib], [ib, ic], [ic, ia]] as const) {
       const u = weld[u0], v = weld[v0]; if (u === v) continue;
       const k = u < v ? u + '_' + v : v + '_' + u;

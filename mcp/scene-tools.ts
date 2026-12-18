@@ -42,7 +42,17 @@ export interface ToolDef {
   inputSchema: {
     type: 'object';
     required?: string[];
-    properties: Record<string, { type: string; description?: string; enum?: string[]; items?: { type: string } }>;
+    properties: Record<string, {
+      // type omitted = union/nullable input the handler validates itself
+      // (e.g. scale: number | [x,y,z], parent_id: string | null); the MCP
+      // schema subset has no anyOf, and a single type would make the
+      // documented form unreachable over the wire (QA B).
+      type?: string; description?: string; enum?: unknown[];
+      items?: { type: string };
+      minItems?: number; maxItems?: number;
+      minimum?: number; maximum?: number;
+      minLength?: number; maxLength?: number; pattern?: string;
+    }>;
   };
   handler: (tools: SceneTools, args: Args) => Promise<unknown>;
 }
@@ -300,9 +310,14 @@ export class SceneTools {
 // ---------------------------------------------------------------------------
 type P = ToolDef['inputSchema']['properties'];
 const S = (description: string) => ({ type: 'string', description });
+const E = (description: string, values: string[]) => ({ type: 'string', description, enum: values });
 const N = (description: string) => ({ type: 'number', description });
+const I = (description: string) => ({ type: 'integer', description });
 const B = (description: string) => ({ type: 'boolean', description });
-const V = (description: string) => ({ type: 'array', description, items: { type: 'number' } });
+const V = (description: string) => ({ type: 'array', description, items: { type: 'number' }, minItems: 3, maxItems: 3 });
+const V2 = (description: string) => ({ type: 'array', description, items: { type: 'number' }, minItems: 2, maxItems: 2 });
+/** Union/nullable property: no single JSON type; handler validates. */
+const U = (description: string) => ({ description });
 const dry: P = { dry_run: B('Validate via native preview_transaction, commit nothing') };
 const place: P = {
   parent_id: S('Parent object id (omit for scene root)'),
@@ -354,21 +369,39 @@ function buildTools(): ToolDef[] {
     ['name'], { name: S('New project basename') },
     async (t, a) => t.raw('save_project', { name: str(a, 'name') }));
   add('scene_history', 'scene', false, 'Checkpoint/journal history, newest first (versions feed scene_rollback).',
-    [], { limit: N('1..40, default 10'), versions_only: B('Only restorable snapshots') },
+    [], { limit: I('1..40, default 10'), versions_only: B('Only restorable snapshots (default true); checkpoint labels are attached to their version') },
     async (t, a) => {
+      // Fetch unfiltered: a checkpoint label lives on its own journal entry
+      // (top-level `label`, no snapshot), so versions_only filtering in the
+      // native layer would drop the label before we can attach it to the
+      // version it names (QA B: label was read from i.detail and lost).
       const h = await t.raw<{ items: Args[]; total: number }>('session_history',
-        { limit: a.limit ?? 10, versions_only: a.versions_only ?? true });
-      // Surface the rollback version at top level (native nests it in checkpoint).
-      return { ...h, items: h.items.map((i) => ({
-        version: (i.checkpoint as Args | undefined)?.version, step: i.step, op: i.op,
-        revision: i.revision, at: i.at, label: (i.detail as Args | undefined)?.label,
-      })) };
+        { limit: 40, versions_only: false });
+      const items: Args[] = [];
+      let pendingLabel: { label: string; revision: unknown } | undefined;
+      for (const i of h.items) { // newest first
+        const version = (i.checkpoint as Args | undefined)?.version;
+        if (typeof i.label === 'string' && version === undefined) {
+          pendingLabel = { label: i.label, revision: i.revision };
+          if (a.versions_only === false)
+            items.push({ step: i.step, op: i.op, revision: i.revision, at: i.at, label: i.label });
+          continue;
+        }
+        const label = typeof i.label === 'string' ? i.label
+          : pendingLabel && pendingLabel.revision === i.revision ? pendingLabel.label : undefined;
+        if (label !== undefined) pendingLabel = undefined;
+        if (a.versions_only !== false && version === undefined) continue;
+        items.push({ version, step: i.step, op: i.op, revision: i.revision, at: i.at,
+          ...(label !== undefined ? { label } : {}) });
+      }
+      const limit = typeof a.limit === 'number' ? a.limit : 10;
+      return { items: items.slice(0, limit), total: items.length };
     });
   add('scene_checkpoint', 'scene', true, 'Label the current revision as a named rollback point.',
     ['label'], { label: S('1..120 chars') },
     async (t, a) => t.raw('session_checkpoint', { label: str(a, 'label') }));
   add('scene_rollback', 'scene', true, 'Restore an earlier checkpoint version as a new revision (history is kept).',
-    ['version'], { version: N('Snapshot index from scene_history') },
+    ['version'], { version: I('Snapshot index from scene_history') },
     async (t, a) => t.raw('session_restore', { version: num(a, 'version') }));
   add('scene_undo', 'scene', true, 'Undo the last committed transaction/tool call.', [], {},
     async (t) => t.raw('undo'));
@@ -383,8 +416,10 @@ function buildTools(): ToolDef[] {
       return { stats, objects: rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, parent_id: r.parent_id, material_id: r.material_id, visible: r.visible })) };
     });
   add('object_list', 'query', false, 'List objects, optionally filtered by kind, parent or name substring.',
-    [], { kind: S('mesh|group|camera|light'), parent_id: S('Parent id, or "null" for roots'), filter: S('Substring of id/name'), limit: N('Max rows (default 256)') },
+    [], { kind: E('Object kind', ['mesh', 'group', 'camera', 'light']), parent_id: S('Parent id, or "null" for roots'), filter: S('Substring of id/name'), limit: I('Max rows 1..10000 (default 256)') },
     async (t, a) => {
+      if (a.limit !== undefined && (!Number.isInteger(a.limit) || (a.limit as number) < 1 || (a.limit as number) > 10000))
+        throw new Error('limit must be an integer 1..10000');
       let rows = await t.catalog();
       if (a.kind) rows = rows.filter((r) => r.kind === a.kind);
       if (a.parent_id !== undefined) rows = rows.filter((r) => r.parent_id === (a.parent_id === 'null' ? null : a.parent_id));
@@ -398,10 +433,10 @@ function buildTools(): ToolDef[] {
       return { ...o, rotation_deg: o.transform.rotation.map(rad2deg) };
     });
   add('object_find', 'query', false, 'Semantic search across object/ancestor names and asset ids (native find_objects).',
-    ['query'], { query: S('Words, all must match'), limit: N('1..40') },
+    ['query'], { query: S('Words, all must match'), limit: I('1..40') },
     async (t, a) => t.raw('find_objects', { query: str(a, 'query'), limit: a.limit ?? 16 }));
   add('object_links', 'query', false, 'Parent/ancestors/children and shared mesh/material users of an object.',
-    ['id'], { id: S('Object id'), relation: S('parent|ancestor|child|same_mesh|same_material') },
+    ['id'], { id: S('Object id'), relation: E('Relation filter', ['parent', 'ancestor', 'child', 'same_mesh', 'same_material']) },
     async (t, a) => t.raw('object_links', { id: str(a, 'id'), limit: 40, ...(a.relation ? { relation: a.relation } : {}) }));
   add('object_bbox', 'query', false,
     'World-space bounding box (min/max/center/size) incl. descendants by default. Exact native transform convention.',
@@ -413,16 +448,18 @@ function buildTools(): ToolDef[] {
     async (t, a) => ({ id: a.id, geometry: await t.raw('inspect_geometry', { id: str(a, 'id') }) }));
 
   // ---- geometry creation --------------------------------------------------
-  const primProps: P = {
-    id: S('Stable object id (slug)'), name: S('Display name'), ...place, ...dry,
-    size: V('Box/plane size [x,y,z] or [x,z] metres'), radius: N('Sphere/cylinder/cone/torus major radius'),
-    height: N('Cylinder/cone height'), minor_radius: N('Torus tube radius'),
-    segments: N('Radial segments'), rings: N('Sphere rings'),
+  const primDims: Record<string, P> = {
+    box: { size: V('Box size [x,y,z] metres') },
+    sphere: { radius: N('Sphere radius metres'), segments: I('Radial segments'), rings: I('Sphere rings') },
+    cylinder: { radius: N('Cylinder radius metres'), height: N('Cylinder height metres'), segments: I('Radial segments') },
+    cone: { radius: N('Cone base radius metres'), height: N('Cone height metres'), segments: I('Radial segments') },
+    plane: { size: { type: 'array', description: 'Plane size [x,z] or [x,y,z] metres', items: { type: 'number' }, minItems: 2, maxItems: 3 } },
+    torus: { radius: N('Torus major radius metres'), minor_radius: N('Torus tube radius metres'), segments: I('Radial segments'), rings: I('Tube rings') },
   };
   for (const prim of ['box', 'sphere', 'cylinder', 'cone', 'plane', 'torus'] as const) {
     add(`create_${prim}`, 'geometry', true,
       `Create an editable parametric ${prim} with a stable id. Dimensions stay editable via resize_primitive.`,
-      ['id'], primProps,
+      ['id'], { id: S('Stable object id (slug)'), name: S('Display name'), ...place, ...dry, ...primDims[prim] },
       async (t, a) => {
         const args: Args = { id: slugId(a), primitive: prim, ...placement(a) };
         if (a.name) args.name = a.name;
@@ -456,14 +493,14 @@ function buildTools(): ToolDef[] {
   add('create_revolution', 'geometry', true,
     'Revolve a [radius,y] profile around Y (bolts, knobs, vases, lamp shades). Radius 0 = pole; open unless profile closes.',
     ['id', 'profile'],
-    { id: S('Stable id'), name: S('Display name'), profile: { type: 'array', description: '[[radius,y],...]' }, segments: N('Around-axis segments (default 32)'), ...place, ...dry },
+    { id: S('Stable id'), name: S('Display name'), profile: { type: 'array', description: '[[radius,y],...]' }, segments: I('Around-axis segments (default 32)'), ...place, ...dry },
     async (t, a) => {
       const mesh = revolveProfile(a.profile as [number, number][], typeof a.segments === 'number' ? a.segments : 32);
       return mut(t, 'create_revolution', a,
         [{ op: 'create_mesh', args: { id: slugId(a), ...(a.name ? { name: a.name } : {}), ...mesh, ...placement(a) } }]);
     });
   add('create_tube', 'geometry', true, 'Swept capped tube along a 3D path (native create_curve): rails, handles, cables.',
-    ['id', 'points'], { id: S('Stable id'), name: S('Display name'), points: { type: 'array', description: '[[x,y,z],...] path' }, radius: N('Tube radius'), segments: N('Radial segments'), ...place, ...dry },
+    ['id', 'points'], { id: S('Stable id'), name: S('Display name'), points: { type: 'array', description: '[[x,y,z],...] path' }, radius: N('Tube radius'), segments: I('Radial segments'), ...place, ...dry },
     async (t, a) => {
       const pts = (a.points as unknown[]).map((p, i) => assertVec3(p, `points[${i}]`));
       if (pts.length < 2) throw new Error('points needs >= 2 path points');
@@ -511,8 +548,9 @@ function buildTools(): ToolDef[] {
       return { ...r, rotation_deg: rotation.map(rad2deg) };
     });
   add('scale_set', 'manipulate', true, 'Set local scale (uniform number or [x,y,z]).',
-    ['id', 'scale'], { id: S('Object id'), scale: { type: 'array', description: 'number or [x,y,z]' }, ...dry },
+    ['id', 'scale'], { id: S('Object id'), scale: U('Uniform number or [x,y,z]'), ...dry },
     async (t, a) => {
+      if (typeof a.scale === 'number' && !Number.isFinite(a.scale)) throw new Error('scale must be a finite number or [x,y,z]');
       const s = typeof a.scale === 'number' ? [a.scale, a.scale, a.scale] : vec3(a, 'scale');
       return mut(t, 'scale_set', a, [{ op: 'transform_object', args: { id: str(a, 'id'), scale: s } }]);
     });
@@ -544,9 +582,13 @@ function buildTools(): ToolDef[] {
     async (t, a) => mut(t, 'delete_object', a,
       [{ op: 'delete_object', args: { id: str(a, 'id'), ...(a.cascade ? { cascade: true } : {}) } }]));
   add('reparent', 'manipulate', true, 'Move an object under a new parent (parent_id null = scene root). Local transform kept.',
-    ['id', 'parent_id'], { id: S('Object id'), parent_id: S('New parent id or null'), ...dry },
-    async (t, a) => mut(t, 'reparent', a,
-      [{ op: 'update_object', args: { id: str(a, 'id'), parent_id: a.parent_id ?? null } }]));
+    ['id', 'parent_id'], { id: S('Object id'), parent_id: U('New parent id (string), or null for scene root'), ...dry },
+    async (t, a) => {
+      if (a.parent_id !== null && typeof a.parent_id !== 'string')
+        throw new Error('parent_id must be a parent object id string or null');
+      return mut(t, 'reparent', a,
+        [{ op: 'update_object', args: { id: str(a, 'id'), parent_id: a.parent_id } }]);
+    });
   add('group_objects', 'manipulate', true, 'Create a group and reparent the listed objects into it, atomically.',
     ['id', 'object_ids'], { id: S('Group stable id'), name: S('Group name'), object_ids: { type: 'array', description: 'Object ids', items: { type: 'string' } }, position: V('Group position'), ...dry },
     async (t, a) => {
@@ -560,7 +602,7 @@ function buildTools(): ToolDef[] {
   add('align', 'manipulate', true,
     'Align an object\'s world bbox to a target object\'s bbox on one axis (min/center/max). Adjusts local position; assumes unrotated ancestors (verified, errors otherwise).',
     ['id', 'target_id', 'axis', 'mode'],
-    { id: S('Object to move'), target_id: S('Reference object'), axis: S('x|y|z'), mode: S('min|center|max'), ...dry },
+    { id: S('Object to move'), target_id: S('Reference object'), axis: E('Axis', ['x', 'y', 'z']), mode: E('Align mode', ['min', 'center', 'max']), ...dry },
     async (t, a) => {
       const axis = ['x', 'y', 'z'].indexOf(str(a, 'axis'));
       if (axis < 0) throw new Error('axis must be x, y or z');
@@ -588,7 +630,7 @@ function buildTools(): ToolDef[] {
     });
   add('array_linear', 'manipulate', true,
     'Linear array of shared-geometry instances: count copies (incl. original position) stepping by offset, ids <prefix>-1..n-1.',
-    ['id', 'count', 'offset'], { id: S('Source id'), count: N('Total incl. original, 2..256'), offset: V('Step [dx,dy,dz]'), prefix: S('Id prefix (default <id>-copy)'), ...dry },
+    ['id', 'count', 'offset'], { id: S('Source id'), count: I('Total incl. original, 2..256'), offset: V('Step [dx,dy,dz]'), prefix: S('Id prefix (default <id>-copy)'), ...dry },
     async (t, a) => {
       const count = num(a, 'count');
       if (!Number.isInteger(count) || count < 2 || count > 256) throw new Error('count must be an integer 2..256');
@@ -603,7 +645,7 @@ function buildTools(): ToolDef[] {
     });
   add('array_radial', 'manipulate', true,
     'Radial array of instances around a centre on the XZ plane, each rotated to face outward. Ids <prefix>-1..n-1.',
-    ['id', 'count', 'radius'], { id: S('Source id'), count: N('Total incl. original slot, 2..256'), radius: N('Ring radius metres'), center: V('Ring centre [x,y,z] (default origin)'), prefix: S('Id prefix'), start_deg: N('Start angle degrees'), ...dry },
+    ['id', 'count', 'radius'], { id: S('Source id'), count: I('Total incl. original slot, 2..256'), radius: N('Ring radius metres'), center: V('Ring centre [x,y,z] (default origin)'), prefix: S('Id prefix'), start_deg: N('Start angle degrees'), ...dry },
     async (t, a) => {
       const count = num(a, 'count');
       if (!Number.isInteger(count) || count < 2 || count > 256) throw new Error('count must be an integer 2..256');
@@ -621,7 +663,7 @@ function buildTools(): ToolDef[] {
     });
   add('mirror_object', 'manipulate', true,
     'Mirror-copy an object\'s geometry across a local axis plane (native mirror_mesh duplicate). New object keeps source transform/material.',
-    ['id', 'new_id', 'axis'], { id: S('Source id'), new_id: S('New stable id'), axis: S('x|y|z'), offset: N('Plane offset along axis (default 0)'), ...dry },
+    ['id', 'new_id', 'axis'], { id: S('Source id'), new_id: S('New stable id'), axis: E('Mirror axis', ['x', 'y', 'z']), offset: N('Plane offset along axis (default 0)'), ...dry },
     async (t, a) => {
       if (!['x', 'y', 'z'].includes(str(a, 'axis'))) throw new Error('axis must be x, y or z');
       // duplicate first (independent mesh), then mirror that mesh in place.
@@ -633,7 +675,7 @@ function buildTools(): ToolDef[] {
   add('boolean_box', 'manipulate', true,
     'Native box CSG: union/intersection/difference of an object with an axis-aligned box cutter in the object\'s LOCAL space. Not arbitrary mesh CSG.',
     ['id', 'operation', 'center', 'size'],
-    { id: S('Target object id'), operation: S('union|intersection|difference'), center: V('Cutter centre, local [x,y,z]'), size: V('Cutter size [x,y,z]'), ...dry },
+    { id: S('Target object id'), operation: E('Boolean operation', ['union', 'intersection', 'difference']), center: V('Cutter centre, local [x,y,z]'), size: V('Cutter size [x,y,z]'), ...dry },
     async (t, a) => {
       if (!['union', 'intersection', 'difference'].includes(str(a, 'operation')))
         throw new Error('operation must be union, intersection or difference');
@@ -643,7 +685,7 @@ function buildTools(): ToolDef[] {
     });
   add('mesh_edit', 'manipulate', true,
     'Native mesh operators on one object: extrude_faces, inset_faces, bevel_edges, subdivide_surface, triangulate, repair_mesh, bake_modifiers. Pass operator args through.',
-    ['id', 'operator'], { id: S('Object id'), operator: S('Operator name'), args: { type: 'object', description: 'Operator arguments (faces/factor/width/levels/...)' }, ...dry },
+    ['id', 'operator'], { id: S('Object id'), operator: E('Operator name', ['extrude_faces', 'inset_faces', 'bevel_edges', 'subdivide_surface', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices']), args: { type: 'object', description: 'Operator arguments (faces/factor/width/levels/...)' }, ...dry },
     async (t, a) => {
       const allowed = ['extrude_faces', 'inset_faces', 'bevel_edges', 'subdivide_surface', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices'];
       if (!allowed.includes(str(a, 'operator'))) throw new Error(`operator must be one of ${allowed.join(', ')}`);
@@ -680,9 +722,13 @@ function buildTools(): ToolDef[] {
       return mut(t, 'material_update', a, [{ op: 'modify_material', args: { id: str(a, 'id'), ...fields } }]);
     });
   add('material_assign', 'material', true, 'Assign a material to one object (material_id null clears).',
-    ['id', 'material_id'], { id: S('Object id'), material_id: S('Material id or null'), ...dry },
-    async (t, a) => mut(t, 'material_assign', a,
-      [{ op: 'assign_material', args: { id: str(a, 'id'), material_id: a.material_id ?? null } }]));
+    ['id', 'material_id'], { id: S('Object id'), material_id: U('Material id (string), or null to clear'), ...dry },
+    async (t, a) => {
+      if (a.material_id !== null && typeof a.material_id !== 'string')
+        throw new Error('material_id must be a material id string or null');
+      return mut(t, 'material_assign', a,
+        [{ op: 'assign_material', args: { id: str(a, 'id'), material_id: a.material_id } }]);
+    });
   add('material_recolor_object', 'material', true,
     'Recolour ONE object without touching others: clones its current material under <id>-mat (or given material_id), applies the new colour, assigns it. The shared original is preserved.',
     ['id', 'color'], { id: S('Object id'), color: S('#RRGGBB'), material_id: S('New material id (default <object>-mat)'), roughness: N('0..1'), metallic: N('0..1'), ...dry },
@@ -734,7 +780,7 @@ function buildTools(): ToolDef[] {
     });
   add('material_craft', 'material', true,
     'Procedural textured material (native craft_material candidate, previewed then applied atomically): wood/brass/copper/iron/fabric/stone/paint with wear/dirt/grain.',
-    ['id', 'kind'], { id: S('Material id'), kind: S('brass|copper|iron|wood|fabric|stone|paint'), name: S('Display name'), color: S('#RRGGBB'), size: N('128|256|512|1024'), seed: N('Procedural seed'), wear: N('0..1'), dirt: N('0..1'), scratches: N('0..1'), grain: N('0..1'), patina: N('0..1'), relief: N('0..1'), repeat: N('Texture repeat'), roughness: N('0..1'), metallic: N('0..1'), replace: B('Replace existing id'), ...dry },
+    ['id', 'kind'], { id: S('Material id'), kind: E('Material kind', ['brass', 'copper', 'iron', 'wood', 'fabric', 'stone', 'paint']), name: S('Display name'), color: S('#RRGGBB'), size: { type: 'integer', description: 'Texture size', enum: [128, 256, 512, 1024] }, seed: I('Procedural seed'), wear: N('0..1'), dirt: N('0..1'), scratches: N('0..1'), grain: N('0..1'), patina: N('0..1'), relief: N('0..1'), repeat: N('Texture repeat'), roughness: N('0..1'), metallic: N('0..1'), replace: B('Replace existing id'), ...dry },
     async (t, a) => {
       const args: Args = { id: slugId(a), kind: str(a, 'kind') };
       for (const k of ['color', 'size', 'wear', 'dirt', 'roughness', 'metallic', 'replace', 'name', 'seed', 'scratches', 'grain', 'patina', 'relief', 'repeat'])
@@ -745,25 +791,29 @@ function buildTools(): ToolDef[] {
       const applied = await t.raw('candidate_apply', { token: cand.token, name: 'material_craft' });
       return { material_id: a.id, preview, applied, report: cand.report };
     });
-  add('uv_inspect', 'material', false, 'UV presence/range for one object mesh (source UVs, paged sample).',
+  add('uv_inspect', 'material', false, 'UV presence/range for one object mesh (evaluated UVs, so uv_project results are visible).',
     ['id'], { id: S('Object id') },
     async (t, a) => {
-      try {
-        const page = await t.raw<{ total: number; items: number[][] }>('mesh_page',
-          { id: str(a, 'id'), field: 'uvs', source: true, limit: 40 });
-        const flat = page.items.flat();
-        return { id: a.id, uv_count: page.total, has_uvs: page.total > 0,
-          sample_range: flat.length ? { min: Math.min(...flat), max: Math.max(...flat) } : null };
-      } catch (e) {
-        return { id: a.id, uv_count: 0, has_uvs: false, note: String(e) };
-      }
+      // Evaluated UVs, not source UVs: uv_project/uv_transform are modifier
+      // operators, so the source buffer stays empty and a source read
+      // reported has_uvs:false right after a successful uv_project (QA B).
+      // query_scene is the evaluated snapshot material_list already uses.
+      const rows = await t.catalog();
+      const row = rows.find((r) => r.id === a.id);
+      if (!row) throw new Error(`object not found: ${a.id}`);
+      if (!row.mesh_id) return { id: a.id, uv_count: 0, has_uvs: false, sample_range: null, note: 'object has no mesh' };
+      const scene = await t.bigRead<{ meshes: { id: string; uvs?: number[] }[] }>('query_scene');
+      const uvs = scene.meshes.find((m) => m.id === row.mesh_id)?.uvs ?? [];
+      const sample = uvs.slice(0, 400);
+      return { id: a.id, uv_count: Math.floor(uvs.length / 2), has_uvs: uvs.length > 0,
+        sample_range: sample.length ? { min: Math.min(...sample), max: Math.max(...sample) } : null };
     });
   add('uv_project', 'material', true, 'Generate per-vertex UVs by projection (xy|xz|yz|spherical|cylindrical).',
-    ['id', 'projection'], { id: S('Object id'), projection: S('xy|xz|yz|spherical|cylindrical'), scale: V('UV scale [u,v]'), ...dry },
+    ['id', 'projection'], { id: S('Object id'), projection: E('Projection', ['xy', 'xz', 'yz', 'spherical', 'cylindrical']), scale: V2('UV scale [u,v]'), ...dry },
     async (t, a) => mut(t, 'uv_project', a, [{ op: 'project_uv', args: {
       id: str(a, 'id'), projection: str(a, 'projection'), ...(a.scale ? { scale: a.scale } : {}) } }]));
   add('uv_transform', 'material', true, 'Offset/scale/rotate the whole UV map of an object.',
-    ['id'], { id: S('Object id'), offset: V('[u,v]'), scale: V('[u,v]'), rotation_deg: N('Degrees'), ...dry },
+    ['id'], { id: S('Object id'), offset: V2('[u,v]'), scale: V2('[u,v]'), rotation_deg: N('Degrees'), ...dry },
     async (t, a) => mut(t, 'uv_transform', a, [{ op: 'transform_uv', args: {
       id: str(a, 'id'),
       ...(a.offset ? { offset: a.offset } : {}), ...(a.scale ? { scale: a.scale } : {}),
@@ -785,7 +835,7 @@ function buildTools(): ToolDef[] {
       return mut(t, 'camera_update', a, [{ op: 'update_object', args }]);
     });
   add('light_create', 'camera-light', true, 'Create a directional/point/spot light with hex colour.',
-    ['id', 'type', 'position'], { id: S('Stable id'), name: S('Name'), type: S('directional|point|spot'), position: V('[x,y,z]'), target: V('[x,y,z]'), color: S('#RRGGBB'), intensity: N('Intensity'), ...dry },
+    ['id', 'type', 'position'], { id: S('Stable id'), name: S('Name'), type: E('Light type', ['directional', 'point', 'spot']), position: V('[x,y,z]'), target: V('[x,y,z]'), color: S('#RRGGBB'), intensity: N('Intensity'), ...dry },
     async (t, a) => mut(t, 'light_create', a, [{ op: 'create_light', args: {
       id: slugId(a), ...(a.name ? { name: a.name } : {}), type: str(a, 'type'), position: vec3(a, 'position'),
       ...(a.target ? { target: vec3(a, 'target') } : {}),
@@ -807,8 +857,12 @@ function buildTools(): ToolDef[] {
     async (t, a) => {
       const { center, size } = await t.worldBounds(str(a, 'id'));
       const dir = optVec3(a, 'direction') ?? [1, 0.6, 1] as V3;
-      const len = Math.hypot(...dir) || 1;
+      const len = Math.hypot(...dir);
+      if (!(len > 0)) throw new Error('direction must be a non-zero vector');
       const fov = typeof a.fov === 'number' ? a.fov : 42;
+      if (!(fov > 0 && fov < 180)) throw new Error('fov must be in (0, 180) degrees');
+      if (a.margin !== undefined && !(typeof a.margin === 'number' && a.margin > 0))
+        throw new Error('margin must be a positive number');
       const radius = Math.max(Math.hypot(...size) / 2, 0.01);
       const dist = (radius / Math.tan(deg(fov) / 2)) * (typeof a.margin === 'number' ? a.margin : 1.4);
       const position = center.map((c, i) => c + (dir[i]! / len) * dist) as V3;
@@ -824,7 +878,7 @@ function buildTools(): ToolDef[] {
   // ---- render / inspection ------------------------------------------------
   add('render_preview', 'render', false,
     'Fast CPU preview PNG (native render_view). Returns file path + sha256 + size; optional animation time/clip.',
-    [], { camera_id: S('Camera id'), view: S('front|top|right|perspective'), width: N('64..2048 (default 640)'), height: N('64..2048 (default 480)'), mode: S('material|solid|wireframe'), time: N('Animation seconds'), clip_id: S('Clip id with time') },
+    [], { camera_id: S('Camera id'), view: E('View', ['front', 'top', 'right', 'perspective']), width: I('64..2048 (default 640)'), height: I('64..2048 (default 480)'), mode: E('Render mode', ['material', 'solid', 'wireframe']), time: N('Animation seconds'), clip_id: S('Clip id with time') },
     async (t, a) => t.raw('render_view', {
       width: a.width ?? 640, height: a.height ?? 480,
       ...(a.camera_id ? { camera_id: a.camera_id } : { view: a.view ?? 'perspective' }),
@@ -834,7 +888,7 @@ function buildTools(): ToolDef[] {
     }));
   add('render_final', 'render', false,
     'Delivery-quality still via native project06_image (raster/ray, budget-checked; fails closed if over budget).',
-    ['folder'], { folder: S('New deliveries folder basename'), camera_id: S('Camera id'), width: N('Pixels (default 1280)'), height: N('Pixels (default 960)'), backend: S('auto|raster|ray'), preset: S('draft|balanced|studio'), format: S('jpg|png|hdr') },
+    ['folder'], { folder: S('New deliveries folder basename'), camera_id: S('Camera id'), width: I('Pixels (default 1280)'), height: I('Pixels (default 960)'), backend: E('Backend', ['auto', 'raster', 'ray']), preset: E('Preset', ['draft', 'balanced', 'studio']), format: E('Format', ['jpg', 'png', 'hdr']) },
     async (t, a) => t.raw('project06_image', {
       folder: str(a, 'folder'), width: a.width ?? 1280, height: a.height ?? 960,
       purpose: 'master', ...(a.camera_id ? { cameraId: a.camera_id } : {}),
@@ -843,7 +897,7 @@ function buildTools(): ToolDef[] {
     }));
   add('inspect_views', 'render', false,
     'Multi-view inspection packet (front/top/isometric/... x beauty/silhouette/wireframe/normals/uv/...) written to deliveries/<folder>.',
-    ['folder'], { folder: S('New folder basename'), views: { type: 'array', description: 'View names', items: { type: 'string' } }, modes: { type: 'array', description: 'Layer modes', items: { type: 'string' } }, width: N('Pixels'), height: N('Pixels'), focus_ids: { type: 'array', description: 'Frame these ids', items: { type: 'string' } }, quality: S('draft|final') },
+    ['folder'], { folder: S('New folder basename'), views: { type: 'array', description: 'View names', items: { type: 'string' } }, modes: { type: 'array', description: 'Layer modes', items: { type: 'string' } }, width: I('Pixels'), height: I('Pixels'), focus_ids: { type: 'array', description: 'Frame these ids', items: { type: 'string' } }, quality: E('Quality', ['draft', 'final']) },
     async (t, a) => t.raw('inspect_views', {
       folder: str(a, 'folder'), views: a.views ?? ['front', 'top', 'isometric'],
       modes: a.modes ?? ['beauty'], width: a.width ?? 640, height: a.height ?? 640,
@@ -884,7 +938,7 @@ function buildTools(): ToolDef[] {
     });
   add('animation_set_key', 'animation', true, 'Insert/replace one key on an existing clip track.',
     ['clip_id', 'target', 'channel', 'time', 'value'],
-    { clip_id: S('Clip id'), target: S('Object id'), channel: S('position|rotation_deg|scale'), time: N('Seconds'), value: V('[x,y,z] (degrees for rotation_deg)'), ...dry },
+    { clip_id: S('Clip id'), target: S('Object id'), channel: E('Channel', ['position', 'rotation_deg', 'scale']), time: N('Seconds'), value: V('[x,y,z] (degrees for rotation_deg)'), ...dry },
     async (t, a) => {
       const channel = str(a, 'channel');
       if (!['position', 'rotation_deg', 'scale'].includes(channel)) throw new Error('channel must be position|rotation_deg|scale');
@@ -900,7 +954,7 @@ function buildTools(): ToolDef[] {
       tracks: (c.tracks as Args[]).map((tr) => ({ target: tr.target, channel: tr.channel, keys: (tr.keys as Args[]).length })),
     })) }));
   add('animation_preview', 'animation', false, 'Render one frame of a clip at a time (seconds) for visual check.',
-    ['clip_id', 'time'], { clip_id: S('Clip id'), time: N('Seconds'), camera_id: S('Camera id'), width: N('Pixels'), height: N('Pixels') },
+    ['clip_id', 'time'], { clip_id: S('Clip id'), time: N('Seconds'), camera_id: S('Camera id'), width: I('Pixels'), height: I('Pixels') },
     async (t, a) => t.call('render_preview', { clip_id: a.clip_id, time: a.time, camera_id: a.camera_id, width: a.width ?? 640, height: a.height ?? 480 }));
   add('animation_clear', 'animation', true, 'Remove the native animation record entirely.', [], { ...dry },
     async (t, a) => {
@@ -912,11 +966,11 @@ function buildTools(): ToolDef[] {
   // ---- import / export ----------------------------------------------------
   add('export_glb', 'io', false,
     'Export living GLB (hierarchy, materials, animation) to exports/<name>.glb with stats + warnings.',
-    ['name'], { name: S('New export basename'), profile: S('game|archive') },
+    ['name'], { name: S('New export basename'), profile: E('Export profile', ['game', 'archive']) },
     async (t, a) => t.raw('export_living_glb', { name: str(a, 'name'), profile: a.profile ?? 'archive' }));
   add('export_exchange', 'io', false,
     'Budgeted interchange export (glb|gltf|obj) to deliveries/<folder> with capability warnings (native project06_exchange).',
-    ['folder'], { folder: S('New folder basename'), format: S('glb|gltf|obj (default glb)'), target: S('interchange|godot|unity|web|mobile|desktop') },
+    ['folder'], { folder: S('New folder basename'), format: E('Format (default glb)', ['glb', 'gltf', 'obj']), target: E('Target profile (GLB only)', ['interchange', 'godot', 'unity', 'web', 'mobile', 'desktop']) },
     async (t, a) => t.raw('project06_exchange', {
       folder: str(a, 'folder'), format: a.format ?? 'glb',
       ...(a.target ? { options: { target: a.target } } : {}),

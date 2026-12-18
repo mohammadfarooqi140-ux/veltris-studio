@@ -12,7 +12,7 @@ import {buildLanternIsle, finishLanternPreview, LANTERN_ISLE_SEED} from '../exam
 const IDs = {roofId:'lantern-isle-roof', treeId:'lantern-isle-tree-west', cameraId:'lantern-isle-camera'};
 const stem = 'Lantern Isle';
 const defaultSeed = LANTERN_ISLE_SEED;
-const supportedVersion = '0.1.0-alpha.1';
+const supportedVersion = '0.1.0-alpha.3';
 const schemaVersion = 1;
 function jsonLine(value:unknown){return JSON.stringify(value).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
 class FirstError extends Error {
@@ -48,8 +48,8 @@ function contained(root:string,name:string){
 function flags(argv:string[]) {
   const command=argv.shift()??'help';
   const opts:Record<string,string>={};
-  requireThat(['first','edit','version','help','--help'].includes(command),'Expected first, edit or version','invalid_arguments');
-  const allow=command==='first'?['--output','--seed','--profile']:command==='edit'?['--project','--output','--profile']:[];
+  requireThat(['first','edit','version','help','--help','mcp'].includes(command),'Expected first, edit, version or mcp','invalid_arguments');
+  const allow=command==='first'?['--output','--seed','--profile']:command==='edit'?['--project','--output','--profile']:command==='mcp'?['--workspace','--profile']:[];
   while(argv.length){
     const key=argv.shift()!,value=argv.shift();
     requireThat(allow.includes(key)&&value!==undefined&&value.length>0&&!value.startsWith('--')&&!(key in opts),'Unknown, duplicate, or incomplete option: '+key,'invalid_arguments');
@@ -226,7 +226,30 @@ async function run(){
   const started=performance.now(), a=flags(process.argv.slice(2));
   if(a.command==='help'||a.command==='--help'){
     const launcher=descriptor?.launcher??'veltris';
-    return {schemaVersion,ok:true,commands:[launcher+' first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]',launcher+' edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]',launcher+' version']};
+    return {schemaVersion,ok:true,commands:[launcher+' first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]',launcher+' edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]',launcher+' version',launcher+' mcp --workspace <directory> [--profile auto|cpu]']};
+  }
+  if(a.command==='mcp'){
+    // MCP owns stdout (JSON-RPC over stdio): branch before any JSON-line
+    // output, diagnostics to stderr only. Dispatch to mcp/server.ts when
+    // present in this build; otherwise fail with a structured error.
+    requireDescriptor();
+    for(const key of Object.keys(process.env))if(/^VELTRIS_/i.test(key))delete process.env[key];
+    const workspace=resolve(a.opts['--workspace']??process.cwd());
+    requireThat(existsSync(workspace)&&statSync(workspace).isDirectory(),'--workspace must be an existing directory','invalid_path');
+    requireThat(!isInApp(realpathSync(workspace)),'Choose an MCP workspace outside the installed application','invalid_path');
+    const serverPath=join(appRoot,'mcp','server.ts');
+    if(!existsSync(serverPath))
+      throw new FirstError('mcp_not_in_build','MCP server is not in this build (mcp/server.ts absent); use a build that includes the mcp/ module.');
+    const {pathToFileURL}=await import('node:url');
+    const mod=await import(pathToFileURL(serverPath).href) as Record<string,unknown>;
+    const entry=mod.runMcpServer??mod.main??mod.default;
+    if(typeof entry==='function')
+      await (entry as (o:Record<string,unknown>)=>unknown)({
+        workspace:realpathSync(workspace),profile:a.profile,
+        bundledDirs:[appRoot],verifyAgainstBundled:true,rejectInside:appRoot,
+      });
+    // No callable export: importing the module is its entry point (stdio).
+    return null; // stdout was the MCP channel; emit no trailing JSON line.
   }
   requireDescriptor();
   for(const key of Object.keys(process.env))if(/^VELTRIS_/i.test(key))delete process.env[key];
@@ -352,12 +375,13 @@ async function run(){
   }finally{await removeWorkspaceRetry(work);}
 }
 if(import.meta.main){
-  try{console.log(jsonLine(await run()));}
+  try{const result=await run();if(result!==null)console.log(jsonLine(result));}
   catch(error){
     const e=error as NodeJS.ErrnoException;
     const code=error instanceof FirstError?error.code:e.code??'workflow_failed';
     console.error('Veltris first scene: '+(e.message??String(error)));
-    console.log(jsonLine({schemaVersion,ok:false,error:{code,message:e.message??String(error)}}));
+    // MCP stdout is protocol-only even when startup fails.
+    if(process.argv[2]!=='mcp')console.log(jsonLine({schemaVersion,ok:false,error:{code,message:e.message??String(error)}}));
     process.exitCode=1;
   }
 }

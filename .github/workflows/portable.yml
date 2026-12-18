@@ -50,9 +50,9 @@ jobs:
         include:
           - os: windows-latest
             target: windows-x64
-            # Published Windows candidate identity. CI rebuilds it for
-            # regression only; nothing here replaces the published assets.
-            portable_version: "0.1.0-alpha.1-p1rc1"
+            # alpha.3 CI candidate identity (MCP scaffolding); CI only,
+            # nothing here replaces published assets.
+            portable_version: "0.1.0-alpha.3"
             bun_asset: "bun-windows-x64.zip"
             bun_zip_sha256: "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30"
             bun_binary: "bun.exe"
@@ -64,8 +64,8 @@ jobs:
             rust_toolchain: "1.90.0-x86_64-pc-windows-gnu"
           - os: ubuntu-24.04
             target: linux-x64
-            # Unpublished Linux candidate identity (docs/portable-build.md).
-            portable_version: "0.1.0-alpha.2"
+            # alpha.3 CI candidate identity, same version as Windows row.
+            portable_version: "0.1.0-alpha.3"
             bun_asset: "bun-linux-x64.zip"
             bun_zip_sha256: "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
             bun_binary: "bun"
@@ -121,6 +121,37 @@ jobs:
 
       - name: Source version
         run: bun --no-env-file run version
+
+      - name: Typecheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsc --noEmit -p tsconfig.json
+
+      # Two bun tests need the offline ray worker; setup only builds it
+      # with --ray, so build it explicitly before the test step.
+      - name: Build ray worker for tests
+        shell: bash
+        env:
+          CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/veltris-src"
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --manifest-path render04/Cargo.toml --target-dir render04/target
+
+      - name: Bun tests (incl. MCP protocol + TS geometry when present)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --no-env-file --no-install test
+
+      - name: Rust tests (core + geometry)
+        shell: bash
+        env:
+          CARGO_ENCODED_RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/veltris-src"
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path core/Cargo.toml --target-dir core/target
+          cargo test --locked --manifest-path geometry/Cargo.toml --target-dir geometry/target
 
       - name: Build native core (explicit)
         env:
@@ -449,6 +480,73 @@ jobs:
 
       # Artifact verification for both scenes: PNG signature/dimensions,
       # editable project contents, GLB header/length, receipt claims.
+      # MCP smoke: strict protocol assertions when mcp/server.ts ships in
+      # the install; otherwise the structured mcp_not_in_build error is
+      # the expected, clean failure (scaffolding before the mcp/ module).
+      - name: Launcher MCP smoke, stripped PATH (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:/bin"
+          export HOME="$CLEAN_DIR/home" TMPDIR="$CLEAN_DIR/tmp" TEMP="$CLEAN_DIR/tmp" TMP="$CLEAN_DIR/tmp"
+          set +e
+          printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | timeout 30 "$INSTALL_PATH/${{ matrix.launcher }}" mcp --workspace "$CLEAN_DIR/first" \
+            > "$CLEAN_DIR/mcp.jsonl" 2> "$CLEAN_DIR/mcp.stderr"
+          code=$?
+          set -e
+          MCP_CODE="$code" python3 - <<'PY'
+          import json, os, pathlib
+          clean = pathlib.Path(os.environ["CLEAN_DIR"])
+          lines = [json.loads(l) for l in (clean/"mcp.jsonl").read_text().splitlines() if l.strip()]
+          if (pathlib.Path(os.environ["INSTALL_PATH"])/"mcp"/"server.ts").exists():
+              assert os.environ["MCP_CODE"] == "0", (clean/"mcp.stderr").read_text()
+              by_id = {m.get("id"): m for m in lines}
+              init = by_id[1]["result"]
+              assert init["serverInfo"]["name"] == "veltris-studio", init
+              tools = by_id[2]["result"]["tools"]
+              assert tools, "tools/list empty"
+              print("MCP smoke ok:", init["protocolVersion"], len(tools), "tools")
+          else:
+              assert os.environ["MCP_CODE"] != "0"
+              assert lines and lines[0]["error"]["code"] == "mcp_not_in_build", lines
+              print("MCP smoke ok: structured mcp_not_in_build (no mcp/ module in this build)")
+          PY
+
+      - name: Launcher MCP smoke, stripped PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:HOME = "$env:CLEAN_DIR/home"; $env:USERPROFILE = "$env:CLEAN_DIR/home"
+          $env:TEMP = "$env:CLEAN_DIR/tmp"; $env:TMP = "$env:CLEAN_DIR/tmp"
+          $launcher = Join-Path $env:INSTALL_PATH '${{ matrix.launcher }}'
+          $msgs = @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+          )
+          $out = $msgs | & $launcher mcp --workspace "$env:CLEAN_DIR/first" 2>$null
+          $code = $LASTEXITCODE
+          $parsed = @($out | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+          if (Test-Path (Join-Path $env:INSTALL_PATH 'mcp/server.ts')) {
+            if ($code -ne 0) { throw "MCP smoke failed with exit $code" }
+            $init = ($parsed | Where-Object { $_.id -eq 1 }).result
+            if ($init.serverInfo.name -ne 'veltris-studio') { throw "MCP serverInfo mismatch." }
+            $tools = ($parsed | Where-Object { $_.id -eq 2 }).result.tools
+            if (-not $tools -or $tools.Count -eq 0) { throw "MCP tools/list empty." }
+            Write-Host "MCP smoke ok: $($init.protocolVersion) $($tools.Count) tools"
+          } else {
+            if ($code -eq 0) { throw "Expected mcp_not_in_build failure, got success." }
+            if ($parsed[0].error.code -ne 'mcp_not_in_build') { throw "Expected structured mcp_not_in_build error." }
+            Write-Host "MCP smoke ok: structured mcp_not_in_build (no mcp/ module in this build)"
+          }
+
       - name: Verify first + edit artifacts (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

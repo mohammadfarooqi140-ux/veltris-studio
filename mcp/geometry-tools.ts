@@ -1031,12 +1031,23 @@ export function createGeometryTools(): McpToolDefinition[] {
         allow_broken: allowBrokenProp,
       }, ['output_name'],
       async (args, ctx) => {
-        if (args.kind !== undefined && args.kind !== 'auto' && args.kind !== 'decomposition' &&
+        // Guard against the RESOLVED kind: kind:"auto" (or omitted) with
+        // usage character/trigger resolves to capsule/obb, where these
+        // options would otherwise be silently ignored.
+        const resolvedKind = (() => {
+          const requested = (args.kind as string | undefined) ?? 'auto';
+          if (requested !== 'auto') return requested;
+          const usage = (args.usage as string | undefined) ?? 'static';
+          return usage === 'character' ? 'capsule'
+            : usage === 'trigger' ? 'obb'
+            : usage === 'dynamic' ? 'convex' : 'decomposition';
+        })();
+        if (resolvedKind !== 'decomposition' &&
             (args.max_parts !== undefined || args.concavity !== undefined))
-          fail('invalid_arguments', 'max_parts/concavity only apply to kind:"decomposition" (or auto); they would be silently ignored here.');
-        if (args.max_faces !== undefined && args.kind !== undefined &&
-            !['auto', 'convex', 'decomposition'].includes(args.kind as string))
-          fail('invalid_arguments', 'max_faces only applies to kind:"convex"/"decomposition" (or auto); it would be silently ignored here.');
+          fail('invalid_arguments', `max_parts/concavity only apply to kind:"decomposition", not ${resolvedKind}; they would be silently ignored here.`);
+        if (args.max_faces !== undefined &&
+            resolvedKind !== 'convex' && resolvedKind !== 'decomposition')
+          fail('invalid_arguments', `max_faces only applies to kind:"convex"/"decomposition", not ${resolvedKind}; it would be silently ignored here.`);
         const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
         const gateWarnings = assertProcessable(loaded, 'geometry.collision', args.allow_broken === true);
         ctx.progress({ progress: 0, total: 1, message: 'Generating collision' });

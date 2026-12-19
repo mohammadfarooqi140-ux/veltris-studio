@@ -212,3 +212,54 @@ test.skipIf(!linuxOnly)("extra files and symlink entries are rejected before act
     } finally { rmSync(root, { recursive: true, force: true }); }
   }
 });
+
+test.skipIf(!linuxOnly)("error JSON cannot be injected via arguments (independent QA)", () => {
+  const { root } = fixture();
+  try {
+    const out = run(join(repo, "tools/install-portable.sh"), [
+      '--bogus","ok":true,"x":"',
+    ]);
+    expect(out.status).not.toBe(0);
+    expect(out.json.ok).toBe(false);
+    expect(out.json.x).toBeUndefined();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test.skipIf(!linuxOnly)("dot-component paths and duplicate record keys fail closed (independent QA)", () => {
+  const { root, archive, record, recordPath } = fixture();
+  const script = join(repo, "tools/install-portable.sh");
+  try {
+    const dotdot = run(script, [
+      "--record", recordPath, "--archive", archive,
+      "--install-root", join(root, "install"),
+      "--output", root + "/scene/../scene2",
+    ]);
+    expect(dotdot.status).not.toBe(0);
+    expect(dotdot.json.ok).toBe(false);
+    expect(dotdot.json.message).toContain(".. components");
+
+    // Relative paths must abort, not continue with the error JSON as
+    // the path (fail() inside $(...) only exits the subshell).
+    const relative = run(script, [
+      "--record", recordPath, "--archive", archive,
+      "--install-root", join(root, "install-rel"),
+      "--output", "relative-scene",
+    ]);
+    expect(relative.status).not.toBe(0);
+    expect(relative.json.ok).toBe(false);
+    expect(relative.json.message).toContain("absolute POSIX path");
+
+    const dupPath = join(root, "dup-record.json");
+    writeFileSync(dupPath,
+      JSON.stringify(record, null, 2).replace(
+        `"version": "${RELEASE_VERSION}"`,
+        `"version": "${RELEASE_VERSION}",\n  "version": "9.9.9"`) + "\n");
+    const dup = run(script, [
+      "--record", dupPath, "--archive", archive,
+      "--install-root", join(root, "install2"), "--skip-first",
+    ]);
+    expect(dup.status).not.toBe(0);
+    expect(dup.json.ok).toBe(false);
+    expect(dup.json.message).toContain("duplicate");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

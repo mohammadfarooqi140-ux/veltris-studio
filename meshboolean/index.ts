@@ -62,8 +62,8 @@ export interface BooleanMeshInput {
 
 export interface BooleanOptions {
   /** Plane-classification epsilon as a fraction of the combined bbox
-   *  diagonal. Default 1e-9. Larger values treat near-coplanar faces as
-   *  coplanar more aggressively. */
+   *  diagonal. Default 1e-9, maximum 0.001 (MAX_EPSILON_SCALE). Larger
+   *  values treat near-coplanar faces as coplanar more aggressively. */
   epsilonScale?: number;
   /** Per-operand triangle cap. Default 250_000. */
   maxTriangles?: number;
@@ -968,11 +968,18 @@ export function meshBoolean(
   operation: BooleanOperation,
   options: BooleanOptions = {},
 ): BooleanResult {
+  // Operation/options validation runs BEFORE the empty-solid shortcut:
+  // meshBoolean(empty, box, 'xor') must not return a union labelled 'xor',
+  // and bad options must not pass just because both operands are empty.
+  validateOperationAndOptions(operation, options);
   // Empty-solid algebra (alpha.5 RC, cont QA donor): union/difference
   // with the empty solid is the identity, intersection is empty. The
   // non-empty operand is still fully validated (via self-union).
+  // Typed arrays are accepted everywhere else, so an empty typed-array
+  // operand is the empty solid too, not INVALID_MESH.
   const isEmpty = (m: BooleanMeshInput) =>
-    !!m && Array.isArray(m.positions) && Array.isArray(m.indices)
+    !!m && (Array.isArray(m.positions) || ArrayBuffer.isView(m.positions))
+    && (Array.isArray(m.indices) || ArrayBuffer.isView(m.indices))
     && m.positions.length === 0 && m.indices.length === 0;
   if (isEmpty(aInput) || isEmpty(bInput)) {
     const emptyResult = (): BooleanResult => ({
@@ -1033,12 +1040,16 @@ export function meshBoolean(
   return meshBooleanInternal(aInput, bInput, operation, options);
 }
 
-function meshBooleanInternal(
-  aInput: BooleanMeshInput,
-  bInput: BooleanMeshInput,
+/** Upper bound for epsilonScale, matching the geometry.boolean MCP schema.
+ *  Above ~1e-3 of the diagonal, plane classification stops describing the
+ *  operands: at 0.5 the union of two overlapping unit cubes silently
+ *  returned volume 0, at 1.0 volume 2 (independent QA). Reject, don't guess. */
+export const MAX_EPSILON_SCALE = 0.001;
+
+function validateOperationAndOptions(
   operation: BooleanOperation,
-  options: BooleanOptions = {},
-): BooleanResult {
+  options: BooleanOptions,
+): { epsilonScale: number; maxTriangles: number } {
   if (!['union', 'intersection', 'difference'].includes(operation))
     throw new BooleanError('INVALID_OPERATION',
       `operation must be union, intersection or difference, got ${String(operation)}`);
@@ -1048,9 +1059,10 @@ function meshBooleanInternal(
   if (!options || typeof options !== 'object' || Array.isArray(options))
     throw new BooleanError('INVALID_OPTIONS', 'options must be an object');
   const epsilonScale = options.epsilonScale ?? 1e-9;
-  if (typeof epsilonScale !== 'number' || !Number.isFinite(epsilonScale) || epsilonScale <= 0)
+  if (typeof epsilonScale !== 'number' || !Number.isFinite(epsilonScale) ||
+      epsilonScale <= 0 || epsilonScale > MAX_EPSILON_SCALE)
     throw new BooleanError('INVALID_OPTIONS',
-      `epsilonScale must be a finite positive number, got ${String(options.epsilonScale)}`,
+      `epsilonScale must be a finite number in (0, ${MAX_EPSILON_SCALE}], got ${String(options.epsilonScale)}`,
       { epsilonScale: String(options.epsilonScale) });
   const maxTriangles = options.maxTriangles ?? 250_000;
   if (typeof maxTriangles !== 'number' || !Number.isSafeInteger(maxTriangles) || maxTriangles <= 0)
@@ -1060,6 +1072,16 @@ function meshBooleanInternal(
   if (options.requireWatertight !== undefined && typeof options.requireWatertight !== 'boolean')
     throw new BooleanError('INVALID_OPTIONS',
       `requireWatertight must be a boolean, got ${String(options.requireWatertight)}`);
+  return { epsilonScale, maxTriangles };
+}
+
+function meshBooleanInternal(
+  aInput: BooleanMeshInput,
+  bInput: BooleanMeshInput,
+  operation: BooleanOperation,
+  options: BooleanOptions = {},
+): BooleanResult {
+  const { epsilonScale, maxTriangles } = validateOperationAndOptions(operation, options);
   const a = prepare(aInput, 'a', maxTriangles);
   const b = prepare(bInput, 'b', maxTriangles);
   const min: Vec3 = [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1]), Math.min(a.min[2], b.min[2])];

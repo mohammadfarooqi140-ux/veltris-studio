@@ -19,9 +19,27 @@ import {
 
 const TOOL_NAME = /^[A-Za-z0-9_.\-]{1,128}$/;
 
+/** Keywords validateAgainstSchema actually enforces (plus annotations).
+ *  Anything else (exclusiveMinimum, anyOf, multipleOf, ...) would be
+ *  advertised to clients but silently unenforced, so registration fails
+ *  fast instead -- the registry's stated contract (independent QA). */
+const SUPPORTED_SCHEMA_KEYWORDS = new Set([
+  'type', 'description', 'title', 'default', 'examples',
+  'properties', 'required', 'additionalProperties', 'items',
+  'enum', 'const', 'minLength', 'maxLength', 'pattern',
+  'minimum', 'maximum', 'minItems', 'maxItems',
+]);
+
 function checkSchema(input: JsonSchema, where: string, depth = 0): void {
   if (!isRecord(input) || depth > 16) throw new Error(`Invalid JSON schema at ${where}`);
   const schema = input as JsonSchema;
+  for (const key of Object.keys(schema)) {
+    if (!SUPPORTED_SCHEMA_KEYWORDS.has(key)) {
+      throw new Error(
+        `Unsupported schema keyword "${key}" at ${where}: it would be advertised ` +
+        'but not enforced. Use the supported subset or extend validateAgainstSchema.');
+    }
+  }
   if (schema.type !== undefined && !['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'].includes(schema.type)) {
     throw new Error(`Unsupported schema type at ${where}: ${String(schema.type)}`);
   }
@@ -42,9 +60,14 @@ function checkSchema(input: JsonSchema, where: string, depth = 0): void {
  * of human-readable problems (empty when valid). Unknown schema keywords are
  * ignored for validation but still advertised to clients verbatim.
  */
-export function validateAgainstSchema(schema: JsonSchema, value: unknown, path = 'arguments'): string[] {
+export function validateAgainstSchema(
+  schema: JsonSchema, value: unknown, path = 'arguments', depth = 0,
+): string[] {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(`${path}: ${message}`);
+  // Registered schemas are depth-capped at 16, but direct callers with a
+  // hand-built schema/value pair must get a problem, not a RangeError.
+  if (depth > 64) { fail('nested too deep'); return problems; }
 
   if (schema.const !== undefined && value !== schema.const) fail(`must equal ${JSON.stringify(schema.const)}`);
   if (schema.enum !== undefined && !schema.enum.some(option => option === value)) {
@@ -62,7 +85,7 @@ export function validateAgainstSchema(schema: JsonSchema, value: unknown, path =
         // Own-property check: '__proto__'/'constructor' must not match via
         // the prototype chain and slip past additionalProperties:false.
         if (Object.prototype.hasOwnProperty.call(properties, key))
-          problems.push(...validateAgainstSchema(properties[key]!, child, `${path}.${key}`));
+          problems.push(...validateAgainstSchema(properties[key]!, child, `${path}.${key}`, depth + 1));
         else if (schema.additionalProperties === false) fail(`unexpected property "${key}"`);
       }
       break;
@@ -71,7 +94,7 @@ export function validateAgainstSchema(schema: JsonSchema, value: unknown, path =
       if (!Array.isArray(value)) { fail('must be an array'); break; }
       if (schema.minItems !== undefined && value.length < schema.minItems) fail(`must contain at least ${schema.minItems} item(s)`);
       if (schema.maxItems !== undefined && value.length > schema.maxItems) fail(`must contain at most ${schema.maxItems} item(s)`);
-      if (schema.items) value.forEach((item, i) => problems.push(...validateAgainstSchema(schema.items!, item, `${path}[${i}]`)));
+      if (schema.items) value.forEach((item, i) => problems.push(...validateAgainstSchema(schema.items!, item, `${path}[${i}]`, depth + 1)));
       break;
     }
     case 'string': {

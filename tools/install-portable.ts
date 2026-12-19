@@ -650,11 +650,19 @@ function cleanupStage() {
 }
 // A previous run killed outright (power loss, SIGKILL) can leave its staging
 // directory behind. It is installer-owned scratch, never an installed
-// version or a project, so the next run removes it before starting.
+// version or a project, so the next run removes it before starting -- but
+// only once it is clearly stale: a fresh stage may belong to a concurrent
+// install still extracting, and deleting it mid-run breaks that install
+// (independent QA). One hour exceeds any single acquisition/extraction
+// timeout this installer allows itself.
+const STALE_STAGE_MS = 60 * 60 * 1000;
 function cleanupStaleStages() {
   for (const f of fs.readdirSync(versions!, { withFileTypes: true })) {
     if (/^\.veltris-stage-[A-Za-z0-9]{6}$/.test(f.name)) {
-      removeStage(path.join(versions!, f.name));
+      const p = path.join(versions!, f.name);
+      const s = statMaybe(p);
+      if (s && Date.now() - s.mtimeMs < STALE_STAGE_MS) continue;
+      removeStage(p);
     }
   }
 }
@@ -675,6 +683,11 @@ async function main() {
   }
   phase = "HOST";
   hostTarget = host();
+  // Same refusal as the script installer: the compiled binary must not be
+  // a sudo bypass around the per-user install policy (independent QA).
+  if (isLinux() && typeof process.getuid === "function" && process.getuid() === 0) {
+    throw new Error("Do not run the Veltris installer as root or with sudo. Run it as your standard user; it installs per-user under ~/.local/share/veltris-studio by default.");
+  }
   phase = "RECORD";
   check(typeof a["--record"] === "string", "Pass --record with a trusted release JSON.");
   const recordPath = filePath(a["--record"]);

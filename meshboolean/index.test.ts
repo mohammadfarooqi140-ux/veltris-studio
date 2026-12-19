@@ -454,6 +454,27 @@ describe('QA regression: boolean options validation', () => {
       expect(codeOf(() => booleanUnion(a, b, { epsilonScale }))).toBe('INVALID_OPTIONS');
     expect(booleanUnion(a, b, { epsilonScale: 1e-7 }).validation.watertight).toBeTrue();
   });
+  test('epsilonScale above 0.001 is rejected, not silently wrong (independent QA)', () => {
+    // At 0.5 the union of overlapping unit cubes returned volume 0 and at
+    // 1.0 volume 2 -- classification no longer describes the operands.
+    for (const epsilonScale of [0.0011, 0.01, 0.1, 0.5, 1, 1e9])
+      expect(codeOf(() => booleanUnion(a, b, { epsilonScale }))).toBe('INVALID_OPTIONS');
+    expect(booleanUnion(a, b, { epsilonScale: 0.001 }).validation.watertight).toBeTrue();
+  });
+  test('empty-solid shortcut still validates operation and options (independent QA)', () => {
+    const empty = { positions: [], indices: [] };
+    expect(codeOf(() => meshBoolean(empty, a, 'xor' as never))).toBe('INVALID_OPERATION');
+    expect(codeOf(() => meshBoolean(empty, empty, 'xor' as never))).toBe('INVALID_OPERATION');
+    expect(codeOf(() => meshBoolean(empty, empty, 'union', { epsilonScale: NaN })))
+      .toBe('INVALID_OPTIONS');
+    expect(codeOf(() => meshBoolean(a, empty, 'union', { maxTriangles: NaN })))
+      .toBe('INVALID_OPTIONS');
+    // Empty typed-array operands are the empty solid, like typed arrays
+    // everywhere else in this API.
+    const typedEmpty = { positions: new Float64Array(0), indices: new Uint32Array(0) };
+    close(booleanUnion(typedEmpty, a).stats.outputVolume, 8, 1e-9);
+    expect(booleanIntersection(typedEmpty, a).mesh.indices.length).toBe(0);
+  });
   test('maxTriangles must be a finite positive integer (NaN cannot disable the cap)', () => {
     for (const maxTriangles of [NaN, Infinity, 0, -5, 12.5, '100' as never])
       expect(codeOf(() => booleanUnion(a, b, { maxTriangles }))).toBe('INVALID_OPTIONS');

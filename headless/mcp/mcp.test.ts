@@ -98,6 +98,28 @@ test('registry is fail-fast and schema validation reports every problem', () => 
   expect(validateAgainstSchema(tool.inputSchema, {name: 'abc'})).toEqual([]);
 });
 
+test('registry rejects schema keywords the validator does not enforce (independent QA)', () => {
+  const registry = new ToolRegistry();
+  const base = {
+    name: 'demo.kw', description: 'demo',
+    handler: () => ({}),
+  };
+  for (const keyword of ['exclusiveMinimum', 'multipleOf', 'anyOf', 'oneOf', 'not',
+    'minProperties', 'uniqueItems', 'contains', 'format', 'patternProperties']) {
+    const inputSchema = {
+      type: 'object' as const,
+      properties: { n: { type: 'number' as const, [keyword]: 1 } },
+    };
+    expect(() => registry.register({ ...base, inputSchema: inputSchema as never }))
+      .toThrow(/Unsupported schema keyword/);
+  }
+  // Deep hand-built schema/value pairs report a problem, not a RangeError.
+  let schema: Record<string, unknown> = { type: 'number' };
+  let value: unknown = 1;
+  for (let i = 0; i < 100_000; i++) { schema = { type: 'array', items: schema }; value = [value]; }
+  expect(validateAgainstSchema(schema as never, value).join(' ')).toContain('nested too deep');
+});
+
 test('workspace rejects traversal, absolute paths and symlinks', () => {
   const dir = mkdtempSync(join(tmpdir(), 'veltris-mcp-ws-'));
   const outside = mkdtempSync(join(tmpdir(), 'veltris-mcp-outside-'));

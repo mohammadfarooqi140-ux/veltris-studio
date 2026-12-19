@@ -670,9 +670,6 @@ export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): C
     throw new Error(`generateCollision: unknown convention ${JSON.stringify(opts.convention)}`);
   if (opts.maxFaces !== undefined && (!Number.isInteger(opts.maxFaces) || opts.maxFaces < 4))
     throw new Error('generateCollision: maxFaces must be an integer >= 4');
-  if (opts.maxFaces !== undefined && opts.kind !== undefined &&
-      !['auto', 'convex', 'decomposition'].includes(opts.kind))
-    throw new Error(`generateCollision: maxFaces only applies to kind convex/decomposition (or auto), not ${opts.kind}; it would be silently ignored`);
   const base = mesh.name ?? 'mesh';
   const usage = opts.usage ?? 'static';
   const convention = opts.convention ?? 'godot';
@@ -687,6 +684,23 @@ export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): C
     else kind = 'decomposition';
     guidance.push(`auto kind for usage=${usage}: ${kind}`);
   }
+  // Guard against the RESOLVED kind, not the requested one: kind:'auto'
+  // (or omitted) with usage character/trigger resolves to capsule/obb,
+  // where a face cap would otherwise be silently ignored -- the exact
+  // failure the explicit-kind guard was added to prevent.
+  if (opts.maxFaces !== undefined && kind !== 'convex' && kind !== 'decomposition')
+    throw new Error(`generateCollision: maxFaces only applies to kind convex/decomposition, ` +
+      `not ${kind}${opts.kind === undefined || opts.kind === 'auto' ? ` (auto for usage=${usage})` : ''}; ` +
+      'it would be silently ignored');
+  const decomp = opts.decomposition;
+  if (decomp && kind !== 'decomposition' &&
+      (decomp.maxParts !== undefined || decomp.concavity !== undefined ||
+       decomp.maxDepth !== undefined || decomp.mergeFactor !== undefined ||
+       decomp.pruneContained !== undefined ||
+       (decomp.maxFaces !== undefined && kind !== 'convex')))
+    throw new Error(`generateCollision: decomposition options only apply to kind decomposition, ` +
+      `not ${kind}${opts.kind === undefined || opts.kind === 'auto' ? ` (auto for usage=${usage})` : ''}; ` +
+      'they would be silently ignored');
   guidance.push(
     usage === 'static' ? 'static: multi-part convex proxies are cheap; prefer decomposition for concave props, single convex for convex ones'
       : usage === 'dynamic' ? 'dynamic: keep it to one convex/capsule/sphere — compound colliders cost solver time and can jitter; avoid concave mesh colliders on moving bodies'
@@ -700,7 +714,8 @@ export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): C
     case 'obb': shapes = [obbShape(mesh, name)]; break;
     case 'sphere': shapes = [sphereShape(mesh, name)]; break;
     case 'capsule': shapes = [capsuleShape(mesh, name)]; break;
-    case 'convex': shapes = [convexShape(mesh, name, { maxFaces: opts.maxFaces })]; break;
+    case 'convex': shapes = [convexShape(mesh, name,
+      { maxFaces: opts.maxFaces ?? opts.decomposition?.maxFaces })]; break;
     case 'decomposition': {
       shapes = decomposeConvex(mesh, base,
         { ...opts.decomposition, maxFaces: opts.maxFaces ?? opts.decomposition?.maxFaces });

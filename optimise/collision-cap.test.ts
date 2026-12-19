@@ -51,6 +51,28 @@ describe('collision face cap (alpha.5 RC)', () => {
     expect(() => generateCollision(torus('t', 16, 8), { kind: 'aabb', maxFaces: 64 })).toThrow(/maxFaces/);
   });
 
+  test('auto-resolved capsule/obb never silently ignores maxFaces (independent QA)', () => {
+    const m = torus('t', 16, 8);
+    // kind auto/omitted + character/trigger resolves to capsule/obb.
+    expect(() => generateCollision(m, { kind: 'auto', usage: 'character', maxFaces: 64 })).toThrow(/maxFaces/);
+    expect(() => generateCollision(m, { kind: 'auto', usage: 'trigger', maxFaces: 64 })).toThrow(/maxFaces/);
+    expect(() => generateCollision(m, { usage: 'character', maxFaces: 64 })).toThrow(/maxFaces/);
+    expect(() => generateCollision(m, { usage: 'trigger', maxFaces: 64 })).toThrow(/maxFaces/);
+    // auto resolving to convex/decomposition still honours the cap.
+    expect(generateCollision(m, { kind: 'auto', usage: 'dynamic', maxFaces: 64 }).shapes[0].faces)
+      .toBeLessThanOrEqual(64);
+    for (const p of generateCollision(m, { usage: 'static', maxFaces: 64 }).shapes)
+      expect(p.faces).toBeLessThanOrEqual(64);
+    // Decomposition options against a non-decomposition resolved kind throw.
+    expect(() => generateCollision(m, { usage: 'character', decomposition: { maxParts: 4 } }))
+      .toThrow(/decomposition options/);
+    expect(() => generateCollision(m, { kind: 'convex', decomposition: { concavity: 0.1 } }))
+      .toThrow(/decomposition options/);
+    // decomposition.maxFaces is honoured as the single-hull cap for convex.
+    expect(generateCollision(m, { kind: 'convex', decomposition: { maxFaces: 12 } }).shapes[0].faces)
+      .toBeLessThanOrEqual(12);
+  });
+
   test('default unchanged: uncapped-under-512 hull reports capped=false', () => {
     const s = generateCollision(torus('t', 16, 8), { kind: 'convex' }).shapes[0];
     expect(s.maxFaces).toBe(512);

@@ -52,7 +52,11 @@ download_bytes=0
 
 fail() {
   printf 'Veltris installer [%s]: %s\n' "$phase" "$1" >&2
-  printf '{"schema":1,"ok":false,"errorCode":"%s","message":"%s"}\n' "$phase" "$1"
+  # Escape for JSON: an unescaped quote/backslash in a message (e.g. an
+  # unknown argument) could inject a duplicate "ok":true that JSON
+  # parsers honour last-wins (independent QA).
+  msg=$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037\177')
+  printf '{"schema":1,"ok":false,"errorCode":"%s","message":"%s"}\n' "$phase" "$msg"
   exit 1
 }
 cleanup() {
@@ -103,15 +107,24 @@ for tool in tar gzip sha256sum awk sed grep sort find df; do
   command -v "$tool" >/dev/null 2>&1 || fail "Required stock tool missing: $tool. Install nothing on this script's say-so; use the standalone installer or a stock Ubuntu 24.04 x64 host."
 done
 
+# Sets ABS_PATH. Never call in $(...) -- fail() inside a command
+# substitution only exits the subshell and the script would continue
+# with the error JSON as the "path" (independent QA).
 abs_path() {
   case $1 in
     /*) ;;
     *) fail "Use an absolute POSIX path: $1" ;;
   esac
   case $1 in
-    //*|/proc/*|/sys/*|/dev/*|*'"'*|*'\'*) fail "Choose a normal per-user filesystem path without quotes or backslashes: $1" ;;
+    //*|*//*|/proc/*|/sys/*|/dev/*|*'"'*|*'\'*) fail "Choose a normal per-user filesystem path without quotes or backslashes: $1" ;;
   esac
-  printf '%s' "$1"
+  # No dot components: string-based separation checks below must describe
+  # the real destination, so /a/b/../versions must not pose as outside
+  # the versions tree (independent QA). Fail closed, don't normalise.
+  case $1 in
+    */./*|*/.|*/../*|*/..) fail "Use a path without . or .. components: $1" ;;
+  esac
+  ABS_PATH=$1
 }
 no_links() {
   p=$1
@@ -150,9 +163,16 @@ if [ "$stamped" = 1 ]; then
   asset_url=$PIN_ASSET_URL
 fi
 if [ -n "$record" ]; then
-  record=$(abs_path "$record"); no_links "$record"
+  abs_path "$record"; record=$ABS_PATH; no_links "$record"
   [ -f "$record" ] || fail "Release record not found: $record"
   [ "$(file_size "$record")" -le 1048576 ] || fail "Release record is excessive."
+  # Duplicate keys would make first-occurrence extraction here disagree
+  # with JSON parsers (last-wins) elsewhere; reject them outright.
+  for key in schema product target launcher runtime nativeWorker version \
+      engineRelease name size sha256 manifestSha256 url; do
+    count=$(grep -c "\"$key\"[[:space:]]*:" "$record" || true)
+    [ "$count" -le 1 ] || fail "Release record has duplicate \"$key\" keys; refusing to guess which wins."
+  done
   # Strict field extraction from the builder's pretty-printed schema-1
   # record. Anything unexpected fails closed rather than being guessed.
   json_str() { sed -n 's/^[[:space:]]*"'$1'":[[:space:]]*"\([^"]*\)".*/\1/p' "$record" | head -n 1; }
@@ -187,8 +207,12 @@ elif [ "$stamped" != 1 ]; then
 fi
 
 phase=DESTINATION
-[ -n "$install_root" ] || install_root="$HOME/.local/share/veltris-studio"
-install_root=$(abs_path "$install_root"); no_links "$install_root"
+if [ -z "$install_root" ]; then
+  [ -n "${HOME:-}" ] ||
+    fail "HOME is not set; pass --install-root with a writable per-user directory (no elevation needed)."
+  install_root="$HOME/.local/share/veltris-studio"
+fi
+abs_path "$install_root"; install_root=$ABS_PATH; no_links "$install_root"
 versions="$install_root/versions"
 folder="$versions/$version-$(printf '%s' "$asset_sha" | cut -c1-24)"
 no_links "$versions"
@@ -197,7 +221,7 @@ if [ "$skip_first" != 1 ]; then
   if [ -z "$output" ]; then
     output="$install_root/Projects/Lantern Isle $(date -u +%Y%m%d-%H%M%S)"
   fi
-  project=$(abs_path "$output"); no_links "$project"
+  abs_path "$output"; project=$ABS_PATH; no_links "$project"
   case $project in
     "$versions"|"$versions"/*) fail "Project and application version directories must be separate." ;;
   esac
@@ -292,7 +316,7 @@ else
   phase=ACQUISITION
   printf 'Veltris %s (linux-x64): archive %s, %s bytes pinned.\n' "$version" "$asset_name" "$asset_size" >&2
   if [ -n "$archive" ]; then
-    archive=$(abs_path "$archive"); no_links "$archive"
+    abs_path "$archive"; archive=$ABS_PATH; no_links "$archive"
     [ -f "$archive" ] || fail "Local archive not found: $archive"
     [ "$(basename -- "$archive")" = "$asset_name" ] ||
       fail "Local archive name does not match the pinned asset $asset_name."
@@ -313,9 +337,13 @@ else
         --output "$stage/asset.tar.gz" -- "$asset_url" ||
         fail "Download failed or exceeded the pinned size. Nothing was extracted or executed; check the connection and rerun -- the partial file is discarded and existing installs are untouched."
     elif command -v wget >/dev/null 2>&1; then
+      # wget has no --max-filesize: bound the stream with head so a
+      # hostile or broken response cannot fill the disk before the
+      # size/SHA-256 verification below (which remains authoritative).
       wget --https-only --max-redirect=5 --timeout=30 --tries=1 \
         --user-agent='Veltris-Studio-Portable/1' \
-        --output-document="$stage/asset.tar.gz" -- "$asset_url" ||
+        --output-document=- -- "$asset_url" 2>/dev/null |
+        head -c $((asset_size + 1)) > "$stage/asset.tar.gz" ||
         fail "Download failed. Nothing was extracted or executed; check the connection and rerun -- the partial file is discarded and existing installs are untouched."
     else
       fail "Neither curl nor wget is available. Download the pinned archive in a browser, verify its SHA-256, and rerun with --archive (offline route); or use the standalone installer."
@@ -335,6 +363,9 @@ else
   while IFS= read -r entry; do
     printf '%s' "$entry" | grep -Eq '^[A-Za-z0-9._/-]+$' ||
       fail "Unsafe archive entry name: $entry"
+    # Absolute and empty-component entries must not rely on tar's
+    # leading-slash stripping to stay inside the payload directory.
+    case $entry in /*|*//*) fail "Unsafe archive entry path: $entry" ;; esac
     case /$entry/ in */../*|*/./*) fail "Unsafe archive entry path: $entry" ;; esac
   done < "$stage/entries.txt"
   sort "$stage/entries.txt" | uniq -d | grep -q . &&
@@ -359,9 +390,17 @@ else
   phase=LAUNCHER_HEALTH
   health_check "$stage/payload"; health=$HEALTH
   phase=ACTIVATION
-  # Atomic same-filesystem rename: the install appears complete or not at all.
+  # Atomic same-filesystem rename: the install appears complete or not at
+  # all. Re-check the destination first: mv onto an existing directory
+  # (a concurrent install that won the race) would nest the payload
+  # inside it and still report success (independent QA).
+  [ ! -e "$folder" ] ||
+    fail "Another install used this version path first; rerun to verify and reuse it."
   mv -- "$stage/payload" "$folder" ||
     fail "Activation rename failed; existing installs were not touched. Rerun to retry."
+  [ ! -e "$stage/payload" ] ||
+    fail "Activation did not move the payload cleanly; rerun to verify the install."
+  verify_payload "$folder"; installed_bytes=$INSTALLED_BYTES
 fi
 
 scene_json=null

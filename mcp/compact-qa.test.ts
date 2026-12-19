@@ -142,3 +142,42 @@ test('scene diff reports rotation and scale changes', async () => {
   const changed = (after.diff as JsonObject).changed as Array<{ id: string; fields: string[] }>;
   expect(changed).toEqual([{ id: 'keep', fields: ['rotation', 'scale'] }]);
 });
+
+// ---- independent QA: malformed handler inputs + summarize depth ----
+test('batch handler refuses malformed ops/dry_run without running anything', async () => {
+  let calls = 0;
+  const tools: McpToolDefinition[] = [{
+    name: 'write', description: 'write',
+    inputSchema: { type: 'object', additionalProperties: true, properties: {} },
+    handler: () => { calls++; return { ok: true }; },
+  }];
+  const compact = createCompactTools(tools);
+  const batch = compact.find((t) => t.name === 'veltris.batch')!;
+  const call = compact.find((t) => t.name === 'veltris.call')!;
+  const ctx = {
+    signal: new AbortController().signal,
+    engine: { revision: async () => 0, run: async () => ({}) },
+  } as unknown as McpToolContext;
+  for (const args of [
+    { ops: 'x' }, { ops: null }, { ops: [] },
+    { ops: Array.from({ length: 65 }, () => ({ tool: 'write' })) },
+    { ops: [{ tool: 'write' }], dry_run: 'yes' },
+    { ops: [{ tool: 'write' }], full: 'yes' },
+  ]) {
+    const r = await batch.handler(args as JsonObject, ctx) as JsonObject;
+    expect(r.isError).toBe(true);
+  }
+  const badFull = await call.handler(
+    { tool: 'write', full: 'yes' } as JsonObject, ctx) as JsonObject;
+  expect(badFull.isError).toBe(true);
+  expect(calls).toBe(0);
+});
+
+test('summarizeValue caps deeply nested arrays instead of overflowing', async () => {
+  const { summarizeValue } = await import('./compact');
+  let deep: unknown = 1;
+  for (let i = 0; i < 100_000; i++) deep = [deep];
+  const r = summarizeValue(deep);
+  expect(r.truncated).toBe(true);
+  expect(JSON.stringify(r.value)).toContain('nested too deep');
+});

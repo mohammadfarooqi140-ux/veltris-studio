@@ -197,6 +197,10 @@ export function summarizeValue(value: unknown, depth = 0): { value: unknown; tru
       : { value, truncated: false };
   }
   if (Array.isArray(value)) {
+    // Depth cap applies to arrays too: a deeply nested array result
+    // ([[[...]]]] x100k) otherwise recurses to a RangeError instead of a
+    // truncated summary (independent QA).
+    if (depth > 8) return { value: '[truncated: nested too deep]', truncated: true };
     let truncated = value.length > 40;
     const items = value.slice(0, 40).map((item) => {
       const r = summarizeValue(item, depth + 1);
@@ -453,6 +457,9 @@ export function createCompactTools(
       if (args.args !== undefined && !isRecord(args.args)) {
         return structuredError('invalid_arguments', 'args must be an object.', name);
       }
+      if (args.full !== undefined && typeof args.full !== 'boolean') {
+        return structuredError('invalid_arguments', 'full must be a boolean when given.', name);
+      }
       const outcome = await dispatch(tool, (args.args as JsonObject) ?? {}, ctx);
       if (!outcome.ok) return structuredError(outcome.code, outcome.message, name);
       return shapeResult(outcome.result, args.full === true);
@@ -483,6 +490,19 @@ export function createCompactTools(
     },
     timeoutMs: 900_000,
     async handler(args, ctx) {
+      // Handler-level guards mirror the advertised schema. The protocol
+      // layer validates first, but in-process embedders calling the
+      // handler directly must get the same structured refusal -- never a
+      // TypeError on ops:'x', a 65-op batch, or dry_run:'yes' silently
+      // committing writes (independent QA).
+      if (!Array.isArray(args.ops) || args.ops.length < 1 || args.ops.length > 64) {
+        return structuredError('invalid_arguments',
+          'ops must be an array of 1..64 {tool,args} operations.');
+      }
+      if ((args.dry_run !== undefined && typeof args.dry_run !== 'boolean')
+        || (args.full !== undefined && typeof args.full !== 'boolean')) {
+        return structuredError('invalid_arguments', 'dry_run and full must be booleans when given.');
+      }
       const dryRun = args.dry_run === true;
       const rawOps = args.ops as unknown[];
       // ---- pre-validate everything before running anything ----

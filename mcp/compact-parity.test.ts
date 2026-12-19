@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { location } from '../headless/engine';
 import type { JsonObject } from '../headless/mcp/types';
-import { createIntegratedMcpServer, MCP_TOOL_COUNT } from './server';
+import { createIntegratedMcpServer, MCP_TOOL_COUNT, parseCompactEnv } from './server';
 import { parseMcpArgs } from '../headless/mcp/main';
 
 function sandbox(): string {
@@ -76,6 +76,17 @@ test('default is compact (4); --full/full registry is 101', async () => {
   expect(parseMcpArgs(['--full']).compact).toBe(false);
   expect(parseMcpArgs(['--compact']).compact).toBe(true);
   expect(() => parseMcpArgs(['--compact', '--full'])).toThrow();
+  // VELTRIS_MCP_COMPACT: only 1/true and 0/false are meaningful; '=false'
+  // must mean full (alpha.3 surface), garbage must throw, never silently
+  // select compact (independent QA).
+  expect(parseCompactEnv(undefined)).toBeUndefined();
+  expect(parseCompactEnv('')).toBeUndefined();
+  expect(parseCompactEnv('1')).toBe(true);
+  expect(parseCompactEnv('true')).toBe(true);
+  expect(parseCompactEnv('0')).toBe(false);
+  expect(parseCompactEnv('false')).toBe(false);
+  expect(() => parseCompactEnv('banana')).toThrow(/VELTRIS_MCP_COMPACT/);
+  expect(() => parseCompactEnv('yes')).toThrow(/VELTRIS_MCP_COMPACT/);
 }, 60_000);
 
 test('registry + schema parity: discover reaches every full tool identically', async () => {

@@ -72,8 +72,20 @@ function buildExtraTools(engine: Engine, workspaceRoot: string)
   return { tools: [...createSceneMcpTools(scene), ...createGeometryTools(), ...createSemanticTools(), ...createCadTools()], scene };
 }
 
+/** VELTRIS_MCP_COMPACT accepts 1/true (compact) and 0/false (full).
+ *  Anything else throws instead of silently meaning "compact" -- a user
+ *  setting =false to get the alpha.3 full surface must not get the
+ *  opposite with no signal (independent QA). Unset/empty = default. */
+export function parseCompactEnv(value: string | undefined): boolean | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === '1' || value === 'true') return true;
+  if (value === '0' || value === 'false') return false;
+  throw new Error(
+    `VELTRIS_MCP_COMPACT must be 1/true (compact) or 0/false (full), got ${JSON.stringify(value)}.`);
+}
+
 function compactEnabled(options: IntegratedMcpOptions): boolean {
-  return options.compact ?? process.env.VELTRIS_MCP_COMPACT !== '0';
+  return options.compact ?? parseCompactEnv(process.env.VELTRIS_MCP_COMPACT) ?? true;
 }
 
 /**

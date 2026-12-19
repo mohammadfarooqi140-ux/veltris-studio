@@ -421,12 +421,14 @@ jobs:
           & "$env:GITHUB_WORKSPACE/tools/install-portable.ps1" -SkipFirst 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { throw "Unstamped script must fail closed without a record." }
           Write-Host "Unstamped script failed closed as required."
+          exit 0
 
       - name: Script installer install, local archive (Ubuntu)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$CLEAN_DIR"
           script_name=$(python3 -c "import json,os; print(json.load(open(os.path.join(os.environ['FIXTURE_DIR'],'portable-release.json')))['scriptInstaller']['name'])")
           python3 - <<'PY'
           import hashlib, json, os, pathlib

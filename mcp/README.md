@@ -133,10 +133,11 @@ Guarantees every mutating tool gives:
   Split larger assets into smaller static GLBs before importing. Native scene
   loading and GLB export use different limits, so a successful export does
   not guarantee that the exported file fits the static importer.
-- **Animation readback**: native `query_scene` does not expose the animation
-  record, so `animation_list` reports clips authored through this layer in
-  this process. Clips from a reopened project are not listed (they still play
-  and export). `animation_set_key` does not update the local registry count.
+- **Animation readback**: the registry is rehydrated from the native record
+  (`scene.metadata.animation` via `query_scene`) before every animation
+  read/write, so clips/rigs from a reopened project are listed and preserved:
+  `animation_create_clip` merges via `set_animation_clip` whenever a record
+  already exists and only installs a fresh record when none does.
 - **Extrusion caps** are fan-triangulated: profile must be star-shaped w.r.t.
   its first point (concave L-profiles work if ordered accordingly; arbitrary
   concave caps may overfill). Sides are always exact.

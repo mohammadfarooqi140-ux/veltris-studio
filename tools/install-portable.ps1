@@ -18,10 +18,13 @@
 # refuses to guess: it requires -ReleaseRecord (maintainer/fixture mode),
 # and a supplied record may only agree with stamped pins, never override
 # them. Verify this script's own SHA-256 against the release
-# SHA256SUMS.txt before running it. If the host execution policy blocks
-# scripts, stop and use the standalone installer -- never change the
-# policy, unblock files, or disable SmartScreen or any other protection
-# to run this. Hashes prove agreement with the published record, not
+# SHA256SUMS.txt before running it. Detect the host policy first with
+# the read-only Get-ExecutionPolicy command: stock Windows PowerShell
+# 5.1 defaults to Restricted, where no script runs at all (AllSigned
+# and RemoteSigned likewise block this unsigned/downloaded script).
+# On such hosts use the standalone installer .exe route instead --
+# never change the policy at any scope, pass a policy override,
+# unblock files, or disable SmartScreen or any other protection. Hashes prove agreement with the published record, not
 # publisher identity; no code signing is claimed.
 [CmdletBinding()]
 param(

@@ -16,7 +16,7 @@
  *      gets an exact triangle/triangle intersection test (edge piercing +
  *      coplanar overlap). The intersecting-pair count is reported.
  *   3. If no triangles intersect, classify by containment (ray-cast parity
- *      of one vertex of each operand against the other solid) and return
+ *      of one referenced vertex per connected surface shell against the other solid) and return
  *      the exact operand geometry — disjoint/contained cases never go
  *      through clipping, so their volume is bit-exact.
  *   4. Otherwise split every triangle by its intersection segments
@@ -145,6 +145,9 @@ interface Solid {
   /** Welded vertices. */
   verts: Vec3[];
   tris: Tri[];
+  /** Edge-connected shell id for each face (from the input manifold audit). */
+  shellIds: number[];
+  validation: MeshValidation;
   volume: number;
   area: number;
   min: Vec3;
@@ -253,7 +256,8 @@ function prepare(input: BooleanMeshInput, label: string, maxTriangles: number): 
     seenFaces.add(key);
     tris.push(tri);
   }
-  const check = checkManifold(verts, tris);
+  const shellIds: number[] = [];
+  const check = checkManifold(verts, tris, shellIds);
   if (check.boundaryOrNonManifoldEdges > 0 || check.windingConflicts > 0)
     fail('NOT_WATERTIGHT',
       `not a closed oriented manifold (${check.boundaryOrNonManifoldEdges} boundary/non-manifold edges, ` +
@@ -267,11 +271,11 @@ function prepare(input: BooleanMeshInput, label: string, maxTriangles: number): 
       { signedVolume: volume });
   if (!(volume > diag * diag * diag * 1e-12))
     fail('ZERO_VOLUME', `signed volume ${volume} is effectively zero`, { signedVolume: volume });
-  return { name: input.name ?? label, verts, tris, volume, area, min, max, diag };
+  return { name: input.name ?? label, verts, tris, shellIds, validation: check, volume, area, min, max, diag };
 }
 
 /** Edge-manifold audit shared by input validation and output validation. */
-function checkManifold(verts: Vec3[], tris: Tri[]): MeshValidation {
+function checkManifold(verts: Vec3[], tris: Tri[], shellIds?: number[]): MeshValidation {
   const stride = Math.max(verts.length, 1);
   const undirected = new Map<number, number>();
   const directed = new Map<number, number>();
@@ -311,7 +315,13 @@ function checkManifold(verts: Vec3[], tris: Tri[]): MeshValidation {
   const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x]!)));
   for (const list of edgeFaces.values())
     for (let i = 1; i < list.length; i++) parent[find(list[i]!)] = find(list[0]!);
-  const components = tris.length ? new Set(tris.map((_, i) => find(i))).size : 0;
+  const roots = new Set<number>();
+  for (let i = 0; i < tris.length; i++) {
+    const root = find(i);
+    if (shellIds) shellIds.push(root);
+    roots.add(root);
+  }
+  const components = roots.size;
   return {
     watertight: tris.length > 0 && badEdges === 0 && winding === 0 && degenerate === 0,
     boundaryOrNonManifoldEdges: badEdges,
@@ -944,20 +954,40 @@ function assemble(polygons: Vec3[][], diag: number): { verts: Vec3[]; tris: Tri[
   return { verts: outVerts, tris: outTris, splits };
 }
 
-function solidToMesh(solid: Solid, flip = false): { verts: Vec3[]; tris: Tri[] } {
-  return {
-    verts: solid.verts.map((v) => [...v] as Vec3),
-    tris: solid.tris.map(([a, b, c]) => (flip ? [a, c, b] : [a, b, c]) as Tri),
-  };
-}
-
-function concatMeshes(parts: { verts: Vec3[]; tris: Tri[] }[]): { verts: Vec3[]; tris: Tri[] } {
+/** With no surface intersections the other solid has constant membership
+ * over each connected boundary shell, not necessarily over a whole operand.
+ * Retain original vertex/face ordering, compact unused vertices, and reverse
+ * only material exposed by subtracting B. No clipping or new coordinates.
+ */
+function containmentBoundary(a: Solid, b: Solid, operation: BooleanOperation): { verts: Vec3[]; tris: Tri[] } {
   const verts: Vec3[] = [], tris: Tri[] = [];
-  for (const part of parts) {
-    const base = verts.length;
-    verts.push(...part.verts);
-    for (const [a, b, c] of part.tris) tris.push([a + base, b + base, c + base]);
+  function append(s: Solid, other: Solid, subtractor: boolean): void {
+    const tree = buildAabbTree(other);
+    const keepShell = new Map<number, boolean>();
+    const remap = new Int32Array(s.verts.length).fill(-1);
+    for (let i = 0; i < s.tris.length; i++) {
+      const face = s.tris[i]!, shell = s.shellIds[i]!;
+      let keep = keepShell.get(shell);
+      if (keep === undefined) {
+        const inside = pointInSolid(s.verts[face[0]]!, other, tree);
+        keep = operation === 'intersection' || subtractor ? inside : !inside;
+        keepShell.set(shell, keep);
+      }
+      if (keep) for (const v of face) remap[v] = -2;
+    }
+    for (let i = 0; i < remap.length; i++) {
+      if (remap[i] !== -2) continue;
+      remap[i] = verts.length;
+      verts.push(s.verts[i]!);
+    }
+    for (let i = 0; i < s.tris.length; i++) {
+      if (!keepShell.get(s.shellIds[i]!)) continue;
+      const [x, y, z] = s.tris[i]!;
+      tris.push(subtractor ? [remap[x]!, remap[z]!, remap[y]!] : [remap[x]!, remap[y]!, remap[z]!]);
+    }
   }
+  append(a, b, false);
+  append(b, a, operation === 'difference');
   return { verts, tris };
 }
 
@@ -972,35 +1002,6 @@ export function meshBoolean(
   // meshBoolean(empty, box, 'xor') must not return a union labelled 'xor',
   // and bad options must not pass just because both operands are empty.
   validateOperationAndOptions(operation, options);
-  // Empty-solid algebra (alpha.5 RC, cont QA donor): union/difference
-  // with the empty solid is the identity, intersection is empty. The
-  // non-empty operand is still fully validated (via self-union).
-  // Typed arrays are accepted everywhere else, so an empty typed-array
-  // operand is the empty solid too, not INVALID_MESH.
-  const isEmpty = (m: BooleanMeshInput) =>
-    !!m && (Array.isArray(m.positions) || ArrayBuffer.isView(m.positions))
-    && (Array.isArray(m.indices) || ArrayBuffer.isView(m.indices))
-    && m.positions.length === 0 && m.indices.length === 0;
-  if (isEmpty(aInput) || isEmpty(bInput)) {
-    const emptyResult = (): BooleanResult => ({
-      mesh: { name: `${aInput.name ?? 'a'}-${operation}-${bInput.name ?? 'b'}`, positions: [], indices: [] },
-      operation,
-      stats: { method: 'containment', aTriangles: 0, bTriangles: 0, aVolume: 0, bVolume: 0,
-        candidatePairs: 0, intersectingPairs: 0, outputTriangles: 0, outputVertices: 0,
-        outputVolume: 0, outputSurfaceArea: 0, tJunctionSplits: 0, epsilon: 0 },
-      validation: { watertight: true, boundaryOrNonManifoldEdges: 0, windingConflicts: 0,
-        degenerateTriangles: 0, components: 0, eulerCharacteristic: 0, signedVolume: 0, surfaceArea: 0 },
-      warnings: ['Result is the empty solid (no triangles).'],
-    });
-    if (isEmpty(aInput) && isEmpty(bInput)) return emptyResult();
-    const other = isEmpty(aInput) ? bInput : aInput;
-    const validated = meshBooleanInternal(other, other, 'union', options); // validates operand
-    if (operation === 'intersection' || (operation === 'difference' && isEmpty(aInput)))
-      return emptyResult();
-    validated.operation = operation;
-    validated.mesh.name = `${aInput.name ?? 'a'}-${operation}-${bInput.name ?? 'b'}`;
-    return validated;
-  }
   // Local frame (alpha.5 RC, cont QA donor case): plane constants at
   // |translation| ~1e9 cancel catastrophically in float64 classification.
   // Shift both operands to their combined bbox centre, compute, shift the
@@ -1010,7 +1011,7 @@ export function meshBoolean(
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (const input of [aInput, bInput]) {
       const pos = input?.positions;
-      if (!pos || typeof pos.length !== 'number' || pos.length % 3 !== 0 || pos.length === 0)
+      if (!pos || typeof pos.length !== 'number' || pos.length % 3 !== 0)
         throw new Error('malformed');
       for (let i = 0; i < pos.length; i++) {
         const v = pos[i]!;
@@ -1022,7 +1023,7 @@ export function meshBoolean(
     }
     const center: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
     const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-    if (Math.max(Math.abs(center[0]), Math.abs(center[1]), Math.abs(center[2])) > Math.max(diag, 1) * 1000) {
+    if (Number.isFinite(diag) && Math.max(Math.abs(center[0]), Math.abs(center[1]), Math.abs(center[2])) > Math.max(diag, 1) * 1000) {
       const shift = (input: BooleanMeshInput): BooleanMeshInput => ({
         name: input.name,
         positions: Array.from(input.positions as ArrayLike<number>,
@@ -1075,6 +1076,44 @@ function validateOperationAndOptions(
   return { epsilonScale, maxTriangles };
 }
 
+/** Empty algebra still validates the nonempty operand, but has no contact
+ * pairs to test. Executed inside the same numerical frame as ordinary CSG.
+ * Do not replace this with self-union: that work changes topology ordering,
+ * reports a nonempty phantom operand and bypasses the far-origin guard.
+ */
+function withEmpty(a: BooleanMeshInput, b: BooleanMeshInput, operation: BooleanOperation,
+    maxTriangles: number, epsilonScale: number): BooleanResult | undefined {
+  const empty = (m: BooleanMeshInput) => !!m &&
+    (Array.isArray(m.positions) || ArrayBuffer.isView(m.positions)) &&
+    (Array.isArray(m.indices) || ArrayBuffer.isView(m.indices)) &&
+    m.positions.length === 0 && m.indices.length === 0;
+  const ae = empty(a), be = empty(b);
+  if (!ae && !be) return undefined;
+  const solid = ae && be ? undefined : prepare(ae ? b : a, ae ? 'b' : 'a', maxTriangles);
+  const keep = !!solid && (operation === 'union' || (operation === 'difference' && !ae));
+  const validation: MeshValidation = keep ? { ...solid!.validation } : {
+    watertight: true, boundaryOrNonManifoldEdges: 0, windingConflicts: 0, degenerateTriangles: 0,
+    components: 0, eulerCharacteristic: 0, signedVolume: 0, surfaceArea: 0 };
+  const epsilon = solid ? solid.diag * epsilonScale : 0;
+  if (solid && (!(epsilon > 0) || !Number.isFinite(epsilon)))
+    throw new BooleanError('INVALID_OPTIONS', 'epsilonScale overflows against the operand diagonal');
+  const positions: number[] = [], indices: number[] = [];
+  if (keep) {
+    for (const [x, y, z] of solid!.verts) positions.push(x, y, z);
+    for (const [x, y, z] of solid!.tris) indices.push(x, y, z);
+  }
+  return {
+    mesh: { name: `${a.name ?? 'a'}-${operation}-${b.name ?? 'b'}`, positions, indices }, operation,
+    stats: { method: 'containment',
+      aTriangles: ae ? 0 : solid!.tris.length, bTriangles: be ? 0 : solid!.tris.length,
+      aVolume: ae ? 0 : solid!.volume, bVolume: be ? 0 : solid!.volume,
+      candidatePairs: 0, intersectingPairs: 0, tJunctionSplits: 0,
+      outputTriangles: indices.length / 3, outputVertices: positions.length / 3,
+      outputVolume: validation.signedVolume, outputSurfaceArea: validation.surfaceArea, epsilon },
+    validation, warnings: keep ? [] : ['Result is the empty solid (no triangles).'],
+  };
+}
+
 function meshBooleanInternal(
   aInput: BooleanMeshInput,
   bInput: BooleanMeshInput,
@@ -1082,6 +1121,8 @@ function meshBooleanInternal(
   options: BooleanOptions = {},
 ): BooleanResult {
   const { epsilonScale, maxTriangles } = validateOperationAndOptions(operation, options);
+  const shortcut = withEmpty(aInput, bInput, operation, maxTriangles, epsilonScale);
+  if (shortcut) return shortcut;
   const a = prepare(aInput, 'a', maxTriangles);
   const b = prepare(bInput, 'b', maxTriangles);
   const min: Vec3 = [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1]), Math.min(a.min[2], b.min[2])];
@@ -1103,24 +1144,7 @@ function meshBooleanInternal(
     // No surface contact at all: pure containment classification, exact
     // operand geometry in the output.
     method = 'containment';
-    const aInB = pointInSolid(a.verts[0]!, b, buildAabbTree(b));
-    const bInA = pointInSolid(b.verts[0]!, a, buildAabbTree(a));
-    if (!aInB && !bInA) {
-      ({ verts, tris } = operation === 'union' ? concatMeshes([solidToMesh(a), solidToMesh(b)])
-        : operation === 'difference' ? solidToMesh(a) : { verts: [], tris: [] });
-    } else if (aInB && !bInA) {
-      ({ verts, tris } = operation === 'union' ? solidToMesh(b)
-        : operation === 'intersection' ? solidToMesh(a) : { verts: [], tris: [] });
-    } else if (bInA && !aInB) {
-      ({ verts, tris } = operation === 'union' ? solidToMesh(a)
-        : operation === 'intersection' ? solidToMesh(b)
-        : concatMeshes([solidToMesh(a), solidToMesh(b, true)])); // inner shell = cavity
-    } else {
-      // Mutually containing without surface contact is impossible for
-      // valid solids; treat as numerical failure rather than guessing.
-      throw new BooleanError('NUMERICAL_FAILURE',
-        'operands classify as mutually containing with no intersecting triangles');
-    }
+    ({ verts, tris } = containmentBoundary(a, b, operation));
   } else {
     method = 'arrangement';
     const polygons = arrangementBoolean(a, b, operation, eps, intersections);

@@ -33,7 +33,7 @@ Implemented from first principles in `index.ts` (no third-party code):
    exact triangle/triangle intersection test producing splitting
    segments (shared segment for transversal crossings, clipped edges for
    coplanar overlap).
-3. **No intersections** → containment classification (ray parity) and the
+3. **No intersections** → containment classification (ray parity per edge-connected surface shell) and the
    exact operand geometry is returned; disjoint/contained volumes are
    bit-exact.
 4. **Otherwise** split every triangle by its intersection segments
@@ -52,6 +52,8 @@ Implemented from first principles in `index.ts` (no third-party code):
 Epsilon is scale-relative (default `1e-9` × combined bbox diagonal), so
 millimetre and 100 m operands both work; raise `epsilonScale` for
 near-coplanar operands.
+
+Compound operands can contain disconnected solid components or inward-wound cavity walls. With no intersecting boundary triangles, the implementation retains each qualifying shell separately; an unreferenced vertex cannot serve as a containment witness. Operand ordering does not change the material represented. On a cut, only the selected boundary from B is reversed. Genuine boundary contact still takes the arrangement route.
 
 ## Limits
 

@@ -26,7 +26,8 @@
     "supportAreaMm2": 0,
     "supportFraction": 0,
     "baseContactAreaMm2": 594,
-    "score": 2.092485549132948
+    "score": 2.092485549132948,
+    "fitsBuildVolume": null
   },
   "report": {
     "printable": true,
@@ -42,12 +43,26 @@
     "watertight": true,
     "triangles": 20,
     "vertices": 12,
+    "manifold": {
+      "watertight": true,
+      "consistentlyOriented": true,
+      "inconsistentEdges": 0,
+      "boundaryEdges": 0,
+      "nonManifoldEdges": 0,
+      "degenerateTriangles": 0,
+      "shells": 1,
+      "shellTriangles": [
+        20
+      ],
+      "eulerCharacteristic": 2
+    },
     "buildVolumeMm": [
       220,
       220,
       250
     ],
     "fitsBuildVolume": true,
+    "fitsInAxisOrientation": true,
     "overhang": {
       "thresholdDeg": 45,
       "buildDirection": [
@@ -75,6 +90,7 @@
       "thinThresholdMm": 0.8,
       "thinFaces": 0,
       "thinFraction": 0,
+      "thinAreaFraction": 0,
       "thinnest": [
         {
           "triangle": 8,

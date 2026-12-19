@@ -74,13 +74,126 @@ export function faceCentroid(m: CadMesh, t: number): Vec3 {
   return [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
 }
 
+/* ---------------- manifold / orientation / shells ---------------- */
+
+export interface ManifoldReport {
+  /** Every undirected edge shared by exactly 2 triangles, no degenerates. */
+  watertight: boolean;
+  /** Every shared edge traversed in opposite directions by its two faces.
+   * A single flipped face keeps undirected watertightness (and can keep a
+   * positive signed volume) while making the shell unusable as a solid —
+   * STEP export and slicing both depend on this, so it is checked apart. */
+  consistentlyOriented: boolean;
+  inconsistentEdges: number; boundaryEdges: number; nonManifoldEdges: number;
+  degenerateTriangles: number;
+  /** Connected components of faces joined by shared edges. Two disjoint
+   * bodies are two shells: printable as a multi-body part, but they must
+   * not be written as one STEP CLOSED_SHELL. */
+  shells: number; shellTriangles: number[];
+  /** V - E + F on the position-welded topology (2 per genus-0 shell). */
+  eulerCharacteristic: number;
+}
+
+/** Topology judged on position-welded vertices (same quantum as meshStats),
+ * so UV/normal seams do not open the surface. */
+export function analyzeManifold(m: CadMesh): ManifoldReport {
+  validateMesh(m);
+  const stats = meshStats(m);
+  const quantum = Math.max(stats.diagonal * 1e-9, 1e-12);
+  const weld = new Int32Array(vertCount(m)); const seen = new Map<string, number>();
+  for (let i = 0; i < vertCount(m); i++) {
+    const k = at(m.positions, i).map(x => Math.round(x / quantum)).join(',');
+    if (!seen.has(k)) seen.set(k, seen.size);
+    weld[i] = seen.get(k)!;
+  }
+  // directed edge "u>v" -> count; consistent shell: each directed edge once.
+  const directed = new Map<string, number>();
+  const undirected = new Map<string, number>();
+  const parent = Array.from({ length: triCount(m) }, (_, t) => t);
+  const find = (x: number): number => parent[x] === x ? x : (parent[x] = find(parent[x]!));
+  const edgeFirstTri = new Map<string, number>();
+  let degenerate = 0;
+  for (let t = 0; t < triCount(m); t++) {
+    const idx = [0, 1, 2].map(k => weld[m.indices[t * 3 + k]!]!);
+    if (idx[0] === idx[1] || idx[1] === idx[2] || idx[0] === idx[2]) { degenerate++; continue; }
+    for (let k = 0; k < 3; k++) {
+      const u = idx[k]!, v = idx[(k + 1) % 3]!;
+      directed.set(`${u}>${v}`, (directed.get(`${u}>${v}`) ?? 0) + 1);
+      const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+      undirected.set(key, (undirected.get(key) ?? 0) + 1);
+      const first = edgeFirstTri.get(key);
+      if (first === undefined) edgeFirstTri.set(key, t);
+      else { const ra = find(first), rb = find(t); if (ra !== rb) parent[ra] = rb; }
+    }
+  }
+  let inconsistent = 0;
+  for (const [key, count] of directed) if (count > 1) inconsistent++;
+  const shellSizes = new Map<number, number>();
+  for (let t = 0; t < triCount(m); t++) shellSizes.set(find(t), (shellSizes.get(find(t)) ?? 0) + 1);
+  const shellTriangles = [...shellSizes.values()].sort((a, b) => b - a);
+  return {
+    watertight: stats.watertight,
+    consistentlyOriented: inconsistent === 0 && degenerate === 0,
+    inconsistentEdges: inconsistent,
+    boundaryEdges: stats.boundaryEdges, nonManifoldEdges: stats.nonManifoldEdges,
+    degenerateTriangles: Math.max(degenerate, stats.degenerateTriangles),
+    shells: shellTriangles.length, shellTriangles,
+    eulerCharacteristic: seen.size - undirected.size + triCount(m),
+  };
+}
+
+/** Split a mesh into one mesh per edge-connected shell (position-welded
+ * topology, original vertex data preserved per shell). Used by STEP export
+ * to write one MANIFOLD_SOLID_BREP per body. */
+export function splitShells(m: CadMesh): CadMesh[] {
+  validateMesh(m);
+  const welded = weldMesh(m);
+  const parent = Array.from({ length: triCount(welded) }, (_, t) => t);
+  const find = (x: number): number => parent[x] === x ? x : (parent[x] = find(parent[x]!));
+  const edgeFirstTri = new Map<string, number>();
+  for (let t = 0; t < triCount(welded); t++) for (let k = 0; k < 3; k++) {
+    const u = welded.indices[t * 3 + k]!, v = welded.indices[t * 3 + (k + 1) % 3]!;
+    const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+    const first = edgeFirstTri.get(key);
+    if (first === undefined) edgeFirstTri.set(key, t);
+    else { const ra = find(first), rb = find(t); if (ra !== rb) parent[ra] = rb; }
+  }
+  const groups = new Map<number, number[]>();
+  for (let t = 0; t < triCount(welded); t++) {
+    const r = find(t); const g = groups.get(r); if (g) g.push(t); else groups.set(r, [t]);
+  }
+  return [...groups.values()].map((tris, gi) => {
+    const remap = new Map<number, number>(); const positions: number[] = []; const indices: number[] = [];
+    const faceMaterials: (string | null)[] = [];
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const old = welded.indices[t * 3 + k]!;
+        let id = remap.get(old);
+        if (id === undefined) { id = positions.length / 3; remap.set(old, id); positions.push(...at(welded.positions, old)); }
+        indices.push(id);
+      }
+      if (welded.faceMaterials) faceMaterials.push(welded.faceMaterials[t] ?? null);
+    }
+    return { name: groups.size > 1 ? `${m.name ?? 'mesh'}-${gi + 1}` : m.name, positions, indices,
+      ...(welded.faceMaterials ? { faceMaterials } : {}) };
+  });
+}
+
 /* ---------------- STL ---------------- */
 
 export interface StlImport { mesh: CadMesh; format: 'binary' | 'ascii'; warnings: string[] }
 
-function soupToMesh(name: string, soup: number[]): CadMesh {
+function soupToMesh(name: string, soup: number[], warnings?: string[]): CadMesh {
   const indices = Array.from({ length: soup.length / 3 }, (_, i) => i);
-  return weldMesh({ name, positions: soup, indices });
+  const mesh = weldMesh({ name, positions: soup, indices });
+  if (warnings) {
+    const dropped = soup.length / 9 - triCount(mesh);
+    if (dropped > 0) warnings.push(`STL: ${dropped} degenerate triangle(s) collapsed on welding and were dropped`);
+    const stats = meshStats(mesh);
+    if (stats.degenerateTriangles > 0)
+      warnings.push(`STL: ${stats.degenerateTriangles} zero-area (collinear) triangle(s) kept; mesh is not watertight`);
+  }
+  return mesh;
 }
 
 export function writeStlBinary(m: CadMesh, opts: { name?: string } = {}): Uint8Array {
@@ -88,7 +201,10 @@ export function writeStlBinary(m: CadMesh, opts: { name?: string } = {}): Uint8A
   const tris = triCount(m);
   const out = new Uint8Array(84 + tris * 50);
   const view = new DataView(out.buffer);
-  const header = new TextEncoder().encode(`Veltris Studio Alpha.9 CAD ${(opts.name ?? m.name ?? 'mesh')}`.slice(0, 80));
+  // Truncate by BYTES, not characters: a multibyte name sliced to 80 chars
+  // can encode past the 80-byte header (and past the whole file for a
+  // 1-triangle mesh, throwing RangeError).
+  const header = new TextEncoder().encode(`Veltris Studio Alpha.9 CAD ${(opts.name ?? m.name ?? 'mesh')}`).subarray(0, 80);
   out.set(header, 0);
   view.setUint32(80, tris, true);
   let p = 84;
@@ -103,7 +219,7 @@ export function writeStlBinary(m: CadMesh, opts: { name?: string } = {}): Uint8A
 
 const fmt = (x: number) => {
   if (!Number.isFinite(x)) throw new Error('non-finite coordinate in STL export');
-  return Object.is(x, -0) ? '0' : x.toPrecision(9).replace(/\.?0+(e|$)/, '$1');
+  return Object.is(x, -0) ? '0' : x.toPrecision(12).replace(/\.?0+(e|$)/, '$1');
 };
 
 export function writeStlAscii(m: CadMesh, opts: { name?: string } = {}): string {
@@ -142,11 +258,22 @@ export function readStl(bytes: Uint8Array, opts: { name?: string; maxTriangles?:
           soup[t * 9 + k] = v; }
         p += 2;
       }
-      return { mesh: soupToMesh(opts.name ?? 'stl-import', soup), format: 'binary', warnings };
+      return { mesh: soupToMesh(opts.name ?? 'stl-import', soup, warnings), format: 'binary', warnings };
     }
     // Looks binary-sized but inconsistent -> malformed, unless it parses as ascii.
     const head = new TextDecoder().decode(bytes.subarray(0, Math.min(512, bytes.length))).trimStart().toLowerCase();
-    if (!head.startsWith('solid')) throw new Error('STL: not binary (size/count mismatch) and does not start with "solid"');
+    // A "solid"-headed file containing NUL bytes is binary with a bad size,
+    // not ASCII — say so instead of failing later on facet syntax.
+    if (head.startsWith('solid') && bytes.subarray(0, Math.min(4096, bytes.length)).includes(0)) {
+      const expected = 84 + count * 50;
+      throw new Error(`STL: binary file (header starts with "solid") has size/count mismatch (declares ${count} triangles = ${expected} bytes, file has ${bytes.length})`);
+    }
+    if (!head.startsWith('solid')) {
+      const expected = 84 + count * 50;
+      throw new Error(bytes.length < expected
+        ? `STL: truncated binary file (header declares ${count} triangles = ${expected} bytes, file has ${bytes.length})`
+        : `STL: binary size/count mismatch (header declares ${count} triangles = ${expected} bytes, file has ${bytes.length}; trailing bytes are not part of the format)`);
+    }
   }
   const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
   return { mesh: parseStlAscii(text, opts.name, maxTriangles, warnings), format: 'ascii', warnings };
@@ -155,47 +282,59 @@ export function readStl(bytes: Uint8Array, opts: { name?: string; maxTriangles?:
 function parseStlAscii(text: string, name: string | undefined, maxTriangles: number, warnings: string[]): CadMesh {
   const lines = text.split(/\r\n|\r|\n/);
   let i = 0; const skipBlank = () => { while (i < lines.length && !lines[i]!.trim()) i++; };
-  skipBlank();
-  if (i >= lines.length || !/^solid(\s|$)/i.test(lines[i]!.trim())) throw new Error('STL ascii: missing "solid" header');
-  const solidName = lines[i]!.trim().replace(/^solid\s*/i, '').trim();
-  i++;
   const soup: number[] = [];
   const num = (s: string, what: string): number => {
     const v = Number(s);
     if (!Number.isFinite(v)) throw new Error(`STL ascii: invalid ${what} "${s}" on line ${i + 1}`);
     return v;
   };
+  // Multi-solid ASCII STL (several solid/endsolid blocks, written by some
+  // CAD exporters for assemblies) is merged into one mesh with a warning,
+  // never silently truncated to the first solid.
+  let solids = 0; let firstName = '';
   for (;;) {
     skipBlank();
-    if (i >= lines.length) throw new Error('STL ascii: missing "endsolid" (truncated file)');
-    const line = lines[i]!.trim();
-    if (/^endsolid(\s|$)/i.test(line)) { i++; break; }
-    if (!/^facet\s+normal\s+/i.test(line)) throw new Error(`STL ascii: expected "facet normal" on line ${i + 1}, got "${line.slice(0, 60)}"`);
-    const nparts = line.split(/\s+/);
-    if (nparts.length !== 5) throw new Error(`STL ascii: facet normal needs 3 numbers on line ${i + 1}`);
-    nparts.slice(2).forEach(s => num(s, 'normal'));
-    i++; skipBlank();
-    if (!/^outer\s+loop$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "outer loop" on line ${i + 1}`);
-    i++;
-    for (let k = 0; k < 3; k++) {
-      skipBlank();
-      const v = (lines[i]?.trim() ?? '').split(/\s+/);
-      if (v.length !== 4 || v[0]!.toLowerCase() !== 'vertex')
-        throw new Error(`STL ascii: expected "vertex x y z" on line ${i + 1}`);
-      soup.push(num(v[1]!, 'vertex'), num(v[2]!, 'vertex'), num(v[3]!, 'vertex'));
-      i++;
+    if (i >= lines.length) break;
+    if (!/^solid(\s|$)/i.test(lines[i]!.trim())) {
+      if (solids === 0) throw new Error('STL ascii: missing "solid" header');
+      warnings.push('STL ascii: trailing content after endsolid ignored');
+      break;
     }
-    skipBlank();
-    if (!/^endloop$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "endloop" on line ${i + 1}`);
-    i++; skipBlank();
-    if (!/^endfacet$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "endfacet" on line ${i + 1}`);
-    i++;
-    if (soup.length / 9 > maxTriangles) throw new Error(`STL: triangle count exceeds limit ${maxTriangles}`);
+    if (solids === 0) firstName = lines[i]!.trim().replace(/^solid\s*/i, '').trim();
+    solids++; i++;
+    let facets = 0;
+    for (;;) {
+      skipBlank();
+      if (i >= lines.length) throw new Error('STL ascii: missing "endsolid" (truncated file)');
+      const line = lines[i]!.trim();
+      if (/^endsolid(\s|$)/i.test(line)) { i++; break; }
+      if (!/^facet\s+normal\s+/i.test(line)) throw new Error(`STL ascii: expected "facet normal" on line ${i + 1}, got "${line.slice(0, 60)}"`);
+      const nparts = line.split(/\s+/);
+      if (nparts.length !== 5) throw new Error(`STL ascii: facet normal needs 3 numbers on line ${i + 1}`);
+      nparts.slice(2).forEach(s => num(s, 'normal'));
+      i++; skipBlank();
+      if (!/^outer\s+loop$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "outer loop" on line ${i + 1}`);
+      i++;
+      for (let k = 0; k < 3; k++) {
+        skipBlank();
+        const v = (lines[i]?.trim() ?? '').split(/\s+/);
+        if (v.length !== 4 || v[0]!.toLowerCase() !== 'vertex')
+          throw new Error(`STL ascii: expected "vertex x y z" on line ${i + 1}`);
+        soup.push(num(v[1]!, 'vertex'), num(v[2]!, 'vertex'), num(v[3]!, 'vertex'));
+        i++;
+      }
+      skipBlank();
+      if (!/^endloop$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "endloop" on line ${i + 1}`);
+      i++; skipBlank();
+      if (!/^endfacet$/i.test(lines[i]?.trim() ?? '')) throw new Error(`STL ascii: expected "endfacet" on line ${i + 1}`);
+      i++; facets++;
+      if (soup.length / 9 > maxTriangles) throw new Error(`STL: triangle count exceeds limit ${maxTriangles}`);
+    }
+    if (!facets) throw new Error('STL ascii: solid contains no facets');
   }
-  skipBlank();
-  if (i < lines.length) warnings.push('STL ascii: trailing content after endsolid ignored');
   if (!soup.length) throw new Error('STL ascii: solid contains no facets');
-  return soupToMesh(name ?? solidName ?? 'stl-import', soup);
+  if (solids > 1) warnings.push(`STL ascii: ${solids} solids merged into one mesh (multi-body part)`);
+  return soupToMesh(name ?? (firstName || 'stl-import'), soup, warnings);
 }
 
 /* ---------------- overhang / orientation ---------------- */
@@ -234,8 +373,13 @@ export function analyzeOverhang(m: CadMesh, opts: { thresholdDeg?: number; build
     if (d < 0) worst = Math.max(worst, Math.asin(Math.min(1, -d)) * 180 / Math.PI);
     if (d < limit) {
       over += area; overTris++;
-      const onPlate = dot(faceCentroid(m, t), up) - plateLevel <= plateTol;
-      if (!onPlate) support += area;
+      // Resting on the plate means the WHOLE face is at plate level. A
+      // slanted face that merely dips a corner/centroid to the plate still
+      // overhangs over most of its area and needs support.
+      let maxH = -Infinity;
+      for (let k = 0; k < 3; k++)
+        maxH = Math.max(maxH, dot(at(m.positions, m.indices[t * 3 + k]!), up) - plateLevel);
+      if (maxH > plateTol) support += area;
     }
   }
   return { thresholdDeg, buildDirection: up, totalAreaMm2: total, overhangAreaMm2: over,
@@ -279,6 +423,8 @@ export function sitOnPlate(m: CadMesh): CadMesh {
 export interface OrientationCandidate {
   rotation: Mat3; label: string; heightMm: number; footprintMm: [number, number];
   supportAreaMm2: number; supportFraction: number; baseContactAreaMm2: number; score: number;
+  /** Null when no build volume was given to check against. */
+  fitsBuildVolume: boolean | null;
 }
 export interface OrientationReport { candidates: OrientationCandidate[]; best: OrientationCandidate; note: string }
 
@@ -291,15 +437,19 @@ const axisLabel = (r: Mat3) => r.map(row => {
  * supportFraction*100 + height/maxHeight*10 - baseContact/totalArea*20.
  * Face normals/areas/centroids are computed once and rotated analytically
  * (no per-candidate mesh rebuild). Arbitrary-angle search is deferred. */
-export function suggestOrientation(m: CadMesh, opts: { thresholdDeg?: number } = {}): OrientationReport {
+export function suggestOrientation(m: CadMesh, opts: { thresholdDeg?: number; buildVolumeMm?: Vec3 } = {}): OrientationReport {
   validateMesh(m);
   const thresholdDeg = opts.thresholdDeg ?? 45;
   if (!(thresholdDeg > 0 && thresholdDeg < 90)) throw new Error('thresholdDeg must be in (0, 90)');
+  const buildVolumeMm = opts.buildVolumeMm;
+  if (buildVolumeMm !== undefined && (!Array.isArray(buildVolumeMm) || buildVolumeMm.length !== 3
+      || buildVolumeMm.some(v => typeof v !== 'number' || !Number.isFinite(v) || v <= 0)))
+    throw new Error('buildVolumeMm must be three finite positive dimensions');
   const limit = -Math.sin(thresholdDeg * Math.PI / 180);
   const tris = triCount(m);
-  const normals: Vec3[] = [], centroids: Vec3[] = [], areas = new Float64Array(tris);
+  const normals: Vec3[] = [], areas = new Float64Array(tris);
   let totalArea = 0;
-  for (let t = 0; t < tris; t++) { normals.push(faceNormal(m, t)); centroids.push(faceCentroid(m, t)); areas[t] = faceArea(m, t); totalArea += areas[t]!; }
+  for (let t = 0; t < tris; t++) { normals.push(faceNormal(m, t)); areas[t] = faceArea(m, t); totalArea += areas[t]!; }
   const verts: Vec3[] = Array.from({ length: vertCount(m) }, (_, i) => at(m.positions, i));
   const raw = axisRotations().map(rotation => {
     const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -308,17 +458,28 @@ export function suggestOrientation(m: CadMesh, opts: { thresholdDeg?: number } =
     let support = 0, base = 0;
     for (let t = 0; t < tris; t++) {
       const nz = applyMat3(rotation, normals[t]!)[2];
-      const cz = applyMat3(rotation, centroids[t]!)[2] - lo[2];
-      if (nz < limit && cz > 0.01) support += areas[t]!;
-      if (cz <= 0.01 && nz < -0.99) base += areas[t]!;
+      // Whole-face height above the plate (max vertex), matching
+      // analyzeOverhang: a face dipping one corner to the plate is not
+      // resting on it and is not base contact.
+      let maxH = -Infinity;
+      for (let k = 0; k < 3; k++)
+        maxH = Math.max(maxH, applyMat3(rotation, verts[m.indices[t * 3 + k]!]!)[2] - lo[2]);
+      if (nz < limit && maxH > 0.01) support += areas[t]!;
+      if (maxH <= 0.01 && nz < -0.99) base += areas[t]!;
     }
-    return { rotation, label: axisLabel(rotation), heightMm: hi[2] - lo[2],
-      footprintMm: [hi[0] - lo[0], hi[1] - lo[1]] as [number, number],
+    const footprintMm: [number, number] = [hi[0] - lo[0], hi[1] - lo[1]];
+    const heightMm = hi[2] - lo[2];
+    return { rotation, label: axisLabel(rotation), heightMm, footprintMm,
       supportAreaMm2: support, supportFraction: totalArea ? support / totalArea : 0,
-      baseContactAreaMm2: base, score: 0 };
+      baseContactAreaMm2: base, score: 0,
+      fitsBuildVolume: buildVolumeMm
+        ? footprintMm[0] <= buildVolumeMm[0] && footprintMm[1] <= buildVolumeMm[1] && heightMm <= buildVolumeMm[2]
+        : null };
   });
   const maxH = Math.max(...raw.map(c => c.heightMm), 1e-9);
-  for (const c of raw) c.score = c.supportFraction * 100 + (c.heightMm / maxH) * 10 - (totalArea ? c.baseContactAreaMm2 / totalArea : 0) * 20;
+  for (const c of raw) c.score = c.supportFraction * 100 + (c.heightMm / maxH) * 10
+    - (totalArea ? c.baseContactAreaMm2 / totalArea : 0) * 20
+    + (c.fitsBuildVolume === false ? 1000 : 0); // a fitting orientation always beats a non-fitting one
   raw.sort((a, b) => a.score - b.score);
   return { candidates: raw, best: raw[0]!,
     note: 'Axis-aligned candidates only (24 rotations). Score weights support area most, then height, then base contact. Arbitrary-angle search is deferred.' };
@@ -401,6 +562,9 @@ export interface WallThicknessReport {
   sampledFaces: number; measuredFaces: number; unmeasuredFaces: number;
   minMm: number | null; p5Mm: number | null; medianMm: number | null; meanMm: number | null;
   thinThresholdMm: number; thinFaces: number; thinFraction: number;
+  /** Area-weighted share of measured surface that is thin (face counts
+   * over-weight finely tessellated regions). */
+  thinAreaFraction: number;
   thinnest: { triangle: number; thicknessMm: number; atMm: Vec3 }[];
   method: string;
 }
@@ -418,14 +582,14 @@ export function analyzeWallThickness(m: CadMesh, opts: { maxSamples?: number; th
   if (!Number.isFinite(thinThresholdMm) || thinThresholdMm < 0)
     throw new Error('thinThresholdMm must be finite and >= 0');
   const tris = triCount(m);
-  const stride = Math.max(1, Math.floor(tris / maxSamples));
+  const stride = Math.max(1, Math.ceil(tris / maxSamples));
   const nodes = buildBvh(m);
   const soup = new Float64Array(tris * 9);
   for (let t = 0; t < tris; t++) for (let k = 0; k < 3; k++) {
     const p = at(m.positions, m.indices[t * 3 + k]!);
     soup.set(p, t * 9 + k * 3);
   }
-  const values: { triangle: number; thicknessMm: number; atMm: Vec3 }[] = [];
+  const values: { triangle: number; thicknessMm: number; atMm: Vec3; areaMm2: number }[] = [];
   let sampled = 0;
   for (let t = 0; t < tris; t += stride) {
     sampled++;
@@ -434,7 +598,7 @@ export function analyzeWallThickness(m: CadMesh, opts: { maxSamples?: number; th
     const c = faceCentroid(m, t);
     const origin = add(c, scale(n, -1e-5));
     const d = rayNearest(soup, nodes, origin, scale(n, -1), t);
-    if (d !== null) values.push({ triangle: t, thicknessMm: d + 1e-5, atMm: c });
+    if (d !== null) values.push({ triangle: t, thicknessMm: d + 1e-5, atMm: c, areaMm2: faceArea(m, t) });
   }
   const sorted = values.map(v => v.thicknessMm).sort((a, b) => a - b);
   const pct = (q: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]! : null;
@@ -445,7 +609,10 @@ export function analyzeWallThickness(m: CadMesh, opts: { maxSamples?: number; th
     meanMm: sorted.length ? sorted.reduce((s, x) => s + x, 0) / sorted.length : null,
     thinThresholdMm, thinFaces: thin.length,
     thinFraction: values.length ? thin.length / values.length : 0,
-    thinnest: values.slice().sort((a, b) => a.thicknessMm - b.thicknessMm).slice(0, 10),
+    thinAreaFraction: (() => { const tot = values.reduce((a, v) => a + v.areaMm2, 0);
+      return tot ? thin.reduce((a, v) => a + v.areaMm2, 0) / tot : 0; })(),
+    thinnest: values.slice().sort((a, b) => a.thicknessMm - b.thicknessMm).slice(0, 10)
+      .map(({ triangle, thicknessMm, atMm }) => ({ triangle, thicknessMm, atMm })),
     method: 'inward-normal ray from sampled face centroids to nearest opposite surface (BVH accelerated)',
   };
 }
@@ -492,7 +659,10 @@ export interface PrintabilityReport {
   issues: { severity: 'error' | 'warning' | 'info'; code: string; message: string }[];
   dimensionsMm: Vec3; volumeMm3: number; surfaceAreaMm2: number;
   watertight: boolean; triangles: number; vertices: number;
+  manifold: ManifoldReport;
   buildVolumeMm: Vec3; fitsBuildVolume: boolean;
+  /** True when some axis-aligned reorientation fits the build volume. */
+  fitsInAxisOrientation: boolean;
   overhang: OverhangReport; wallThickness: WallThicknessReport;
   material: ReturnType<typeof materialPreviewMetadata>;
   estimate: { filamentMassG: number; layers: number; layerHeightMm: number; infillPct: number; note: string };
@@ -522,9 +692,33 @@ export function analyzePrintability(m: CadMesh, opts: {
   if (stats.signedVolume < 0) issues.push({ severity: 'error', code: 'inverted-winding',
     message: 'Signed volume is negative: faces wind inward. Flip winding before slicing.' });
   if (stats.signedVolume === 0) issues.push({ severity: 'error', code: 'zero-volume', message: 'Mesh encloses zero volume.' });
+  const manifold = analyzeManifold(m);
+  if (manifold.watertight && !manifold.consistentlyOriented) issues.push({ severity: 'error', code: 'inconsistent-winding',
+    message: `${manifold.inconsistentEdges} shared edge(s) are traversed in the same direction by both faces (flipped face(s)). Undirected watertightness and signed volume can look fine while the shell is not a valid solid; repair winding before slicing or STEP export.` });
+  if (manifold.shells > 1) {
+    // A shell whose lowest point floats above the part's lowest point will
+    // print in mid-air unless it rests on another body — slicers do not
+    // drop individual bodies to the plate.
+    const shellMeshes = splitShells(m);
+    const globalMinZ = stats.boundsMin[2];
+    const shellStats = shellMeshes.map(sh => meshStats(sh));
+    // A shell fully contained in another is a cavity wall, not floating.
+    const contained = (i: number) => shellStats.some((o, j) => j !== i
+      && [0, 1, 2].every(a => shellStats[i]!.boundsMin[a] >= o.boundsMin[a] - 0.01
+        && shellStats[i]!.boundsMax[a] <= o.boundsMax[a] + 0.01));
+    const floating = shellStats.filter((sh, i) => sh.boundsMin[2] > globalMinZ + 0.01 && !contained(i)).length;
+    issues.push({ severity: floating ? 'warning' : 'info', code: 'multiple-shells',
+      message: `Part has ${manifold.shells} separate bodies (${manifold.shellTriangles.join(', ')} triangles)${floating ? `; ${floating} float(s) above the lowest body and would print unsupported unless resting on another body` : ''}.` });
+  }
   const fits = dims.every((d, i) => d <= buildVolumeMm[i]!);
-  if (!fits) issues.push({ severity: 'error', code: 'exceeds-build-volume',
-    message: `Part ${dims.map(d => d.toFixed(1)).join(' x ')} mm exceeds build volume ${buildVolumeMm.join(' x ')} mm in current orientation. Try cad orient or split the part.` });
+  // A part too tall upright may fit lying down: that is a reorientation
+  // warning, not "not printable". Only no-fitting-orientation is an error.
+  const fitsInAxisOrientation = fits
+    || suggestOrientation(m, { buildVolumeMm }).candidates.some(c => c.fitsBuildVolume);
+  if (!fits && fitsInAxisOrientation) issues.push({ severity: 'warning', code: 'reorient-to-fit',
+    message: `Part ${dims.map(d => d.toFixed(1)).join(' x ')} mm exceeds build volume ${buildVolumeMm.join(' x ')} mm in current orientation, but fits in an axis-aligned reorientation (see cad orient).` });
+  else if (!fits) issues.push({ severity: 'error', code: 'exceeds-build-volume',
+    message: `Part ${dims.map(d => d.toFixed(1)).join(' x ')} mm exceeds build volume ${buildVolumeMm.join(' x ')} mm in every axis-aligned orientation. Split the part or use a larger printer.` });
   const overhang = analyzeOverhang(m, { thresholdDeg: opts.overhangThresholdDeg ?? material.maxOverhangDeg });
   if (overhang.supportFraction > 0.02) issues.push({ severity: 'warning', code: 'supports-needed',
     message: `${(overhang.supportFraction * 100).toFixed(1)}% of surface area (${overhang.supportAreaMm2.toFixed(1)} mm2) overhangs past ${overhang.thresholdDeg} degrees and will need support material.` });
@@ -546,7 +740,7 @@ export function analyzePrintability(m: CadMesh, opts: {
     grade: hasError ? 'not-printable' : hasWarning ? 'printable-with-warnings' : 'ready',
     issues, dimensionsMm: dims, volumeMm3, surfaceAreaMm2: stats.surfaceArea,
     watertight: stats.watertight, triangles: stats.triangles, vertices: stats.vertices,
-    buildVolumeMm, fitsBuildVolume: fits, overhang, wallThickness: wall, material,
+    manifold, buildVolumeMm, fitsBuildVolume: fits, fitsInAxisOrientation, overhang, wallThickness: wall, material,
     estimate: { filamentMassG, layers: Math.max(1, Math.ceil(dims[2] / layerHeightMm)), layerHeightMm, infillPct,
       note: 'Estimate only (solid-volume x shell/infill blend), not a slicer toolpath. Real mass/time come from the slicer.' },
   };

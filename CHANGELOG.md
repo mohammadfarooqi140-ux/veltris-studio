@@ -1,5 +1,32 @@
 # Release notes
 
+## Veltris Studio Alpha.5.1 — INTERNAL RC, unpublished
+
+Built on the sealed Alpha.5 candidate tree (`ab4b143`); package/engine
+identity remains `0.1.0-alpha.5` until a publish decision renames it.
+Not published, not pushed.
+
+- Dots Advanced Engineering 01 patches applied in order: collision
+  support cache (`optimise/collision.ts`), compound-Boolean shell
+  classification, empty-operand Boolean identity (`meshboolean/`).
+  Fixes silent wrong-volume results for mixed inside/outside compound
+  shells and empty-operand algebra at far origins.
+- STEP export backported from the alpha69-p4 lane (`cad09/index.ts`,
+  `formats.ts`, `zip.ts`, README, `p4.test.ts`, examples; Alpha.5 lazy
+  `cad-tools.ts` retained): manifold/orientation/shell analysis,
+  one `MANIFOLD_SOLID_BREP` per body, standard AP214 product chain
+  (the Alpha.5 writer transferred zero solids in OpenCascade),
+  fail-closed on non-watertight/flipped/void shells.
+- HIGH fix: MCP animation registry rehydrates from the native record
+  before every animation read/write; creating a clip after reopen
+  merges via `set_animation_clip` and preserves existing rigs/clips
+  instead of replacing the record with `rigs: []`.
+- PowerShell Restricted compatibility: execution-policy detection
+  documented before choosing the script route (stock Windows
+  PowerShell 5.1 defaults to Restricted); standalone installer is the
+  supported alternative there. No policy change, override, unblock or
+  other bypass is instructed anywhere.
+
 ## Veltris Studio v0.1.0-alpha.5 — UNRELEASED candidate, local only
 
 **Not published.** Integration of the alpha.5–9 lanes with duplicate

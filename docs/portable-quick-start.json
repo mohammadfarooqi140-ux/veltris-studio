@@ -157,6 +157,26 @@
         "pristineCleanMachine": false,
         "date": "2026-12-18",
         "note": "Public-download one-prompt acceptance of v0.1.0-alpha.2 passed 18 December 2026 (isolated-profile, no development toolchain used): install, Lantern Isle render, native project, GLB, reopen, slate-blue roof + west-tree edit, original preserved, warm reuse. Not a pristine clean-machine test."
+      },
+      "scriptRouteDetection": {
+        "detectFirst": [
+          "Get-ExecutionPolicy -List",
+          "Get-ExecutionPolicy"
+        ],
+        "note": "Read-only detection before choosing the script route. Stock Windows PowerShell 5.1 client default is Restricted (all scopes Undefined), where no scripts run.",
+        "blockedEffectivePolicies": [
+          "Restricted",
+          "AllSigned"
+        ],
+        "remoteSigned": "downloaded internet-marked unsigned scripts are blocked; use the standalone installer unless the verified script is already local and runs as-is",
+        "alternative": "standalone installer .exe + archive + portable-release.json (no script execution required)",
+        "never": [
+          "change execution policy at any scope",
+          "pass a policy override on the command line",
+          "unblock the script file",
+          "pipe the script into a shell",
+          "disable SmartScreen"
+        ]
       }
     },
     "linux-x64": {

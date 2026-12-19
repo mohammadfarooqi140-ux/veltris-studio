@@ -169,6 +169,39 @@ How the script route stays fail-closed:
    record; installers remain unsigned and no publisher identity beyond
    the official release over HTTPS is claimed.
 
+### Windows: detect execution policy before choosing the script route
+
+Stock Windows PowerShell 5.1 on a client machine defaults to the
+**Restricted** execution policy, which runs no scripts at all -- the
+script installer cannot start there, and that is expected, not a defect
+to work around. Detect this **before** downloading or attempting the
+script route (read-only; changes nothing):
+
+~~~powershell
+Get-ExecutionPolicy -List
+Get-ExecutionPolicy
+~~~
+
+The second command prints the effective policy for the current shell.
+Route by what it already says:
+
+| Effective policy | Script route | Use instead |
+| --- | --- | --- |
+| `Restricted` (the stock 5.1 client default, incl. all scopes `Undefined`) | Blocked: no scripts run | Standalone installer `.exe` + archive + `portable-release.json` |
+| `AllSigned` | Blocked: the script is unsigned | Standalone installer `.exe` route |
+| `RemoteSigned` | Downloaded (internet-marked) unsigned scripts are blocked; only scripts the host already treats as local run | Standalone installer `.exe` route unless the verified script is already local and runs as-is |
+| `Unrestricted` / `Bypass` already set by the host owner | Script route may run | Script route, after hash verification |
+
+Never change the execution policy at any scope, never pass a policy
+override on the command line, never unblock the file, and never pipe
+the script into a shell to get around a block -- each of those defeats
+a host security control this project does not ask anyone to weaken.
+The standalone installer is the supported alternative on every
+Restricted/AllSigned machine: it needs no script execution, verifies
+the same archive against the same record, and installs identically.
+If neither route can run under the host's existing policy, stop and
+report the effective policy as the specific prerequisite.
+
 ## Unsupported platforms
 
 macOS (Intel or Apple silicon), Windows ARM, Linux ARM, other Linux
@@ -189,4 +222,4 @@ mirror. An unsupported platform is a stop, not a detour.
 
 ### Restricted machines
 
-If the platform is unsupported, the release record, bootstrap or archive cannot be verified, or permissions block a safe install, stop and state the specific prerequisite. Do not route around consent, use an unverified mirror or silently build from source. On Windows, a separately reviewed PowerShell source alternative is only for hosts whose existing execution policy already permits it; never change policy, pipe downloads into a shell or use the source alternative to elide an explicit host refusal. This page claims no portable support beyond Windows x64 and Ubuntu 24.04 x64 (both published in v0.1.0-alpha.2).
+If the platform is unsupported, the release record, bootstrap or archive cannot be verified, or permissions block a safe install, stop and state the specific prerequisite. Do not route around consent, use an unverified mirror or silently build from source. On Windows, detect the effective PowerShell execution policy first (`Get-ExecutionPolicy`): stock Windows PowerShell 5.1 defaults to Restricted, where no script runs -- use the standalone installer `.exe` route there (and under AllSigned, or RemoteSigned for a downloaded unsigned script). A PowerShell script alternative is only for hosts whose existing policy already permits it; never change policy at any scope, pass a policy override, unblock files, pipe downloads into a shell, or use the script route to elide an explicit host refusal. This page claims no portable support beyond Windows x64 and Ubuntu 24.04 x64 (both published in v0.1.0-alpha.2).

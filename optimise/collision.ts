@@ -292,15 +292,29 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
   // in the plane constant for a proxy translated far from the origin.
   const outside = (proxy: OptMesh, origin: Vec3, dilate = false): number => {
     let worst = dilate ? 1 : 0;
+    // Cache each translation once per source vertex, not once per face/vertex.
+    // Retain Float64 arithmetic, left-to-right dot evaluation and face order.
+    const relative = new Float64Array(source.length * 3);
+    for (let i = 0; i < source.length; ++i) {
+      const p = source[i], j = 3 * i;
+      relative[j] = p[0] - origin[0];
+      relative[j + 1] = p[1] - origin[1];
+      relative[j + 2] = p[2] - origin[2];
+    }
     for (let t = 0; t < triCount(proxy); t++) {
       const [a, b, c] = [0, 1, 2].map(k => at(proxy.positions, proxy.indices[t * 3 + k]));
       const n = norm(cross(sub(b, a), sub(c, a)));
       const offset = dot(n, sub(a, origin));
       if (!(offset > 0) || !Number.isFinite(offset)) return Infinity;
-      for (const p of source) {
-        const support = dot(n, sub(p, origin));
-        worst = Math.max(worst, dilate ? support / offset : support - offset);
+      const nx = n[0], ny = n[1], nz = n[2];
+      let faceSupport = -Infinity;
+      for (let j = 0; j < relative.length; j += 3) {
+        const support = nx * relative[j] + ny * relative[j + 1] + nz * relative[j + 2];
+        faceSupport = Math.max(faceSupport, support);
       }
+      // offset was checked finite and positive; division and subtraction
+      // are monotone here, so only the largest support needs transforming.
+      worst = Math.max(worst, dilate ? faceSupport / offset : faceSupport - offset);
     }
     return worst;
   };

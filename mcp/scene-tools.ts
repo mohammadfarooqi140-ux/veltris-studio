@@ -113,9 +113,15 @@ export class SceneTools {
   readonly root: string;
   private seq = 0;
   revision: number | null = null;
-  /** Clips authored through this layer (native query_scene does not expose
-   * the animation record; see README PARTIAL list). */
+  /** Animation registry rehydrated from the native record
+   * (scene.metadata.animation via query_scene) before every animation
+   * read/write. Never trust a stale/empty local registry to decide the
+   * install route: after reopen/undo/rollback the native record may hold
+   * rigs+clips this layer never authored, and a fresh set_animation with
+   * rigs: [] would silently wipe them (Alpha.5 HIGH defect). */
   private clips = new Map<string, Args>();
+  private rigs: Args[] = [];
+  private animationActive: string | null = null;
   private animationInstalled = false;
 
   private readonly ownsEngine: boolean;
@@ -300,8 +306,60 @@ export class SceneTools {
   }
   // internal accessors for tool handlers
   get clipRegistry() { return this.clips; }
+  get rigRegistry() { return this.rigs; }
+  get activeClip() { return this.animationActive; }
   get hasAnimation() { return this.animationInstalled; }
   markAnimation(installed: boolean) { this.animationInstalled = installed; }
+  clearAnimationRegistry() {
+    this.clips.clear(); this.rigs = []; this.animationActive = null;
+    this.animationInstalled = false;
+  }
+
+  /**
+   * Rehydrate the animation registry from the authoritative native record.
+   * Call before any animation read/write so reopen, undo/redo, rollback and
+   * raw-op edits are all reflected. A present-but-malformed record fails
+   * closed (throw) rather than being treated as "no animation", which would
+   * route the next clip creation through a destructive set_animation.
+   */
+  async rehydrateAnimation(): Promise<{ installed: boolean; clips: string[]; rigs: string[] }> {
+    const scene = await this.bigRead<Args>('query_scene');
+    // A non-record metadata value is malformed, not "no animation": treating
+    // it as absent would route the next clip through destructive set_animation.
+    if (scene?.metadata !== undefined && scene?.metadata !== null && !isRec(scene.metadata))
+      throw new Error('animation: native scene metadata is malformed; refusing to overwrite it');
+    const metadata = isRec(scene?.metadata) ? scene.metadata : {};
+    const animation = metadata.animation;
+    if (animation === undefined || animation === null) {
+      this.clearAnimationRegistry();
+      return { installed: false, clips: [], rigs: [] };
+    }
+    const clipBad = (c: unknown) => !isRec(c) || typeof c.id !== 'string' || !c.id
+      || !Array.isArray(c.tracks)
+      || c.tracks.some((tr) => !isRec(tr) || !Array.isArray(tr.keys));
+    const rigBad = (r: unknown) => !isRec(r) || typeof r.id !== 'string' || !r.id
+      || (r.bones !== undefined && !Array.isArray(r.bones))
+      || (r.skins !== undefined && !Array.isArray(r.skins));
+    if (!isRec(animation) || animation.version !== 1
+      || !Array.isArray(animation.clips) || !Array.isArray(animation.rigs)
+      || animation.clips.some(clipBad) || animation.rigs.some(rigBad)
+      // Duplicate ids would silently collapse in the registry Map and hide
+      // a clip/rig from preserved_* reporting; fail closed instead.
+      || new Set(animation.clips.map((c) => (c as Args).id)).size !== animation.clips.length
+      || new Set(animation.rigs.map((r) => (r as Args).id)).size !== animation.rigs.length
+      || (animation.active !== undefined && animation.active !== null
+        && typeof animation.active !== 'string'))
+      throw new Error('animation: native animation record is malformed; refusing to overwrite it');
+    this.clips = new Map((animation.clips as Args[]).map((c) => [String(c.id), structuredClone(c)]));
+    this.rigs = structuredClone(animation.rigs as Args[]);
+    this.animationActive = typeof animation.active === 'string' ? animation.active : null;
+    this.animationInstalled = true;
+    return {
+      installed: true,
+      clips: [...this.clips.keys()],
+      rigs: this.rigs.map((r) => String(r.id)),
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -356,7 +414,7 @@ function buildTools(): ToolDef[] {
     async (t, a) => {
       const r = await t.raw('session_create',
         { name: str(a, 'name'), brief: { request: str(a, 'request') }, ...(a.source ? { source: a.source } : {}) }, false);
-      t.clipRegistry.clear(); t.markAnimation(false);
+      t.clearAnimationRegistry();
       return { session: r, revision: t.revision };
     });
   add('scene_status', 'scene', false, 'Session head, revision, checkpoint SHA and limits.', [], {},
@@ -933,7 +991,7 @@ function buildTools(): ToolDef[] {
 
   // ---- animation ----------------------------------------------------------
   add('animation_create_clip', 'animation', true,
-    'Create/replace a clip of position/rotation_deg/scale keyframe tracks. First clip installs the native animation record; later clips merge (registry kept in this layer).',
+    'Create/replace a clip of position/rotation_deg/scale keyframe tracks. Registry is rehydrated from the native record first; an existing record (rigs/clips, incl. after reopen) is merged via set_animation_clip, never replaced.',
     ['id', 'duration', 'tracks'],
     { id: S('Clip stable id'), name: S('Clip name'), duration: N('Seconds'), loop: B('Loop (default false)'),
       tracks: { type: 'array', description: '[{target, channel: position|rotation_deg|scale, keys: [{time, value:[x,y,z]}]}]' }, ...dry },
@@ -952,14 +1010,16 @@ function buildTools(): ToolDef[] {
         return { target: String(tr.target), channel: channel === 'rotation_deg' ? 'rotation' : channel, interpolation: 'linear', keys };
       });
       const clip: Args = { id: slugId(a), name: optStr(a, 'name') ?? a.id, duration: num(a, 'duration'), loop: a.loop === true, tracks };
-      const merged = new Map(t.clipRegistry);
-      merged.set(String(clip.id), clip);
-      const commands: Cmd[] = t.hasAnimation
+      // Authoritative check before choosing the route: a reopened/undone/
+      // rolled-back scene may already hold rigs+clips this layer never saw.
+      const existing = await t.rehydrateAnimation();
+      const commands: Cmd[] = existing.installed
         ? [{ op: 'set_animation_clip', args: { clip } }]
-        : [{ op: 'set_animation', args: { animation: { version: 1, active: clip.id, rigs: [], clips: [...merged.values()] } } }];
+        : [{ op: 'set_animation', args: { animation: { version: 1, active: clip.id, rigs: [], clips: [clip] } } }];
       const r = await mut(t, 'animation_create_clip', a, commands);
-      if (a.dry_run !== true) { t.clipRegistry.set(String(clip.id), clip); t.markAnimation(true); }
-      return { ...r, clip_id: clip.id, tracks: tracks.length };
+      if (a.dry_run !== true) await t.rehydrateAnimation();
+      return { ...r, clip_id: clip.id, tracks: tracks.length,
+        preserved_rigs: existing.rigs, preserved_clips: existing.clips.filter((id) => id !== clip.id) };
     });
   add('animation_set_key', 'animation', true, 'Insert/replace one key on an existing clip track.',
     ['clip_id', 'target', 'channel', 'time', 'value'],
@@ -968,23 +1028,33 @@ function buildTools(): ToolDef[] {
       const channel = str(a, 'channel');
       if (!['position', 'rotation_deg', 'scale'].includes(channel)) throw new Error('channel must be position|rotation_deg|scale');
       const value = channel === 'rotation_deg' ? vec3(a, 'value').map(deg) : vec3(a, 'value');
-      return mut(t, 'animation_set_key', a, [{ op: 'set_animation_key', args: {
+      await t.rehydrateAnimation();
+      const r = await mut(t, 'animation_set_key', a, [{ op: 'set_animation_key', args: {
         clip_id: str(a, 'clip_id'), target: str(a, 'target'),
         channel: channel === 'rotation_deg' ? 'rotation' : channel, time: num(a, 'time'), value } }]);
+      if (a.dry_run !== true) await t.rehydrateAnimation();
+      return r;
     });
   add('animation_list', 'animation', false,
-    'Clips authored through this layer (native query_scene does not expose the animation record — see README).', [], {},
-    async (t) => ({ installed: t.hasAnimation, clips: [...t.clipRegistry.values()].map((c) => ({
-      id: c.id, name: c.name, duration: c.duration, loop: c.loop,
-      tracks: (c.tracks as Args[]).map((tr) => ({ target: tr.target, channel: tr.channel, keys: (tr.keys as Args[]).length })),
-    })) }));
+    'Native animation record (rehydrated from query_scene): installed flag, active clip, rig ids and clips with track/key counts.', [], {},
+    async (t) => {
+      await t.rehydrateAnimation();
+      return { installed: t.hasAnimation, active: t.activeClip,
+        rigs: t.rigRegistry.map((r) => ({ id: r.id, root: r.root,
+          bones: Array.isArray(r.bones) ? r.bones.length : 0,
+          skins: Array.isArray(r.skins) ? r.skins.length : 0 })),
+        clips: [...t.clipRegistry.values()].map((c) => ({
+          id: c.id, name: c.name, duration: c.duration, loop: c.loop,
+          tracks: (c.tracks as Args[]).map((tr) => ({ target: tr.target, channel: tr.channel, keys: (tr.keys as Args[]).length })),
+        })) };
+    });
   add('animation_preview', 'animation', false, 'Render one frame of a clip at a time (seconds) for visual check.',
     ['clip_id', 'time'], { clip_id: S('Clip id'), time: N('Seconds'), camera_id: S('Camera id'), width: I('Pixels'), height: I('Pixels') },
     async (t, a) => t.call('render_preview', { clip_id: a.clip_id, time: a.time, camera_id: a.camera_id, width: a.width ?? 640, height: a.height ?? 480 }));
   add('animation_clear', 'animation', true, 'Remove the native animation record entirely.', [], { ...dry },
     async (t, a) => {
       const r = await mut(t, 'animation_clear', a, [{ op: 'clear_animation', args: {} }]);
-      if (a.dry_run !== true) { t.clipRegistry.clear(); t.markAnimation(false); }
+      if (a.dry_run !== true) { t.clearAnimationRegistry(); }
       return r;
     });
 

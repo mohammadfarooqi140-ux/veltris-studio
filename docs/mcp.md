@@ -208,9 +208,9 @@ for every tool is its `tools/list` entry.
 | `render_preview` | write (files) | `camera_id`, `view`, `width`, `height`, `mode`, `time`, `clip_id` | [render] Fast CPU preview PNG (native render_view). Returns file path + sha256 + size; optional animation time/clip. |
 | `render_final` | write (files) | `folder`*, `camera_id`, `width`, `height`, `backend`, `preset`, `format` | [render] Delivery-quality still via native project06_image (raster/ray, budget-checked; fails closed if over budget). |
 | `inspect_views` | write (files) | `folder`*, `views`, `modes`, `width`, `height`, `focus_ids`, `quality` | [render] Multi-view inspection packet (front/top/isometric/... x beauty/silhouette/wireframe/normals/uv/...) written to deliveries/<folder>. |
-| `animation_create_clip` | write | `id`*, `name`, `duration`*, `loop`, `tracks`*, `dry_run` | [animation] Create/replace a clip of position/rotation_deg/scale keyframe tracks. First clip installs the native animation record; later clips merge (registry kept in this layer). |
+| `animation_create_clip` | write | `id`*, `name`, `duration`*, `loop`, `tracks`*, `dry_run` | [animation] Create/replace a clip of position/rotation_deg/scale keyframe tracks. Registry rehydrated from the native record first; existing rigs/clips (incl. after reopen) merge via set_animation_clip, never replaced. |
 | `animation_set_key` | write | `clip_id`*, `target`*, `channel`*, `time`*, `value`*, `dry_run` | [animation] Insert/replace one key on an existing clip track. |
-| `animation_list` | read | — | [animation] Clips authored through this layer (native query_scene does not expose the animation record — see README). |
+| `animation_list` | read | — | [animation] Native animation record rehydrated from query_scene: active clip, rig ids, clips with track/key counts. |
 | `animation_preview` | write (files) | `clip_id`*, `time`*, `camera_id`, `width`, `height` | [animation] Render one frame of a clip at a time (seconds) for visual check. |
 | `animation_clear` | write | `dry_run` | [animation] Remove the native animation record entirely. |
 | `export_glb` | write (files) | `name`*, `profile` | [io] Export living GLB (hierarchy, materials, animation) to exports/<name>.glb with stats + warnings. |
@@ -233,9 +233,8 @@ for every tool is its `tools/list` entry.
 - **GLB import is static only**: animated/rigged GLB is rejected loudly;
   textured base-colour import exists natively (see
   [compatibility.md](compatibility.md)).
-- `animation_list` reports clips authored through this layer in this
-  process; clips from a reopened project still play and export but are
-  not listed (native `query_scene` does not expose the animation record).
+- `animation_list` rehydrates from the native record, so clips/rigs from a
+  reopened project are listed; `animation_create_clip` preserves them.
 - `validate_glb` is structural, not a full glTF validator.
 - Geometry tools bake GLB node world transforms (and, for
   optimise/LOD/collision, project object transforms) into the merged

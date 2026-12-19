@@ -1,8 +1,8 @@
 /** Minimal ZIP (OPC container) writer/reader for 3MF. Writer stores entries
- * uncompressed (valid ZIP; 3MF readers accept stored). Reader supports stored
+ * deflated (stored when deflate would not shrink the entry). Reader supports stored
  * and deflate (method 8) via node:zlib, verifies CRC-32 and sizes, rejects
  * zip64 / encryption / multi-disk rather than guessing. No external deps. */
-import { inflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -47,22 +47,28 @@ export function writeZip(entries: ZipEntry[]): Uint8Array {
   let offset = 0;
   for (const e of entries) {
     const name = enc.encode(e.name); const crc = crc32(e.data);
+    // Deflate (method 8) when it wins: 3MF model XML compresses ~10x, and
+    // every 3MF reader handles deflate (it is the OPC norm). Stored only
+    // for tiny/incompressible entries.
+    const deflated = e.data.length > 64 ? new Uint8Array(deflateRawSync(e.data, { level: 6 })) : null;
+    const method = deflated && deflated.length < e.data.length ? 8 : 0;
+    const payload = method === 8 ? deflated! : e.data;
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true);
     local.setUint16(6, 0x0800, true); // UTF-8 names
-    local.setUint16(8, 0, true);      // stored
+    local.setUint16(8, method, true);
     local.setUint32(14, crc, true);
-    local.setUint32(18, e.data.length, true); local.setUint32(22, e.data.length, true);
+    local.setUint32(18, payload.length, true); local.setUint32(22, e.data.length, true);
     local.setUint16(26, name.length, true);
-    chunks.push(new Uint8Array(local.buffer), name, e.data);
+    chunks.push(new Uint8Array(local.buffer), name, payload);
     const cen = new DataView(new ArrayBuffer(46));
     cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true);
-    cen.setUint16(8, 0x0800, true); cen.setUint16(10, 0, true);
+    cen.setUint16(8, 0x0800, true); cen.setUint16(10, method, true);
     cen.setUint32(16, crc, true);
-    cen.setUint32(20, e.data.length, true); cen.setUint32(24, e.data.length, true);
+    cen.setUint32(20, payload.length, true); cen.setUint32(24, e.data.length, true);
     cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
     central.push(new Uint8Array(cen.buffer), name);
-    offset += 30 + name.length + e.data.length;
+    offset += 30 + name.length + payload.length;
   }
   const centralSize = central.reduce((s, c) => s + c.length, 0);
   const end = new DataView(new ArrayBuffer(22));
@@ -85,6 +91,17 @@ export function readZip(bytes: Uint8Array, maxTotalBytes = 256 * 1024 * 1024): Z
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65536); i--)
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('zip: end of central directory not found (not a zip/3MF file)');
+  // Multi-disk archives would need disk-relative offsets; reject rather
+  // than misread. (EOCD: disk number, central-directory disk, entries on
+  // this disk must agree with the total.)
+  if (view.getUint16(eocd + 10, true) > ZIP_MAX_ENTRIES)
+    throw new Error(`zip: entry count ${view.getUint16(eocd + 10, true)} exceeds limit ${ZIP_MAX_ENTRIES}`);
+  if (view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0
+      || view.getUint16(eocd + 8, true) !== view.getUint16(eocd + 10, true))
+    throw new Error('zip: multi-disk archives are not supported');
+  const commentLen = view.getUint16(eocd + 20, true);
+  if (eocd + 22 + commentLen !== bytes.length)
+    throw new Error('zip: end of central directory comment length mismatch (trailing data?)');
   const count = view.getUint16(eocd + 10, true);
   const centralSize = view.getUint32(eocd + 12, true);
   const centralOffset = view.getUint32(eocd + 16, true);
@@ -122,6 +139,11 @@ export function readZip(bytes: Uint8Array, maxTotalBytes = 256 * 1024 * 1024): Z
       throw new Error(`zip: corrupt local header for ${name}`);
     const lNameLen = view.getUint16(localOffset + 26, true);
     const lExtraLen = view.getUint16(localOffset + 28, true);
+    // Central and local names must agree; a mismatch is how some
+    // extractor-differential attacks hide a second name from scanners.
+    if (localOffset + 30 + lNameLen > bytes.length
+        || dec.decode(bytes.subarray(localOffset + 30, localOffset + 30 + lNameLen)) !== name)
+      throw new Error(`zip: local/central entry name mismatch for ${name}`);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
     if (dataStart + compSize > bytes.length) throw new Error(`zip: entry ${name} is truncated`);
     const comp = bytes.subarray(dataStart, dataStart + compSize);

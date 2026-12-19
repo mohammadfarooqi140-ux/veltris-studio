@@ -67,3 +67,19 @@ test("the documented launcher and guarded installer paths are consistent", () =>
   expect(contract.targets["windows-x64"].bootstrap.kind).toBe("compiled-windows-x64");
   expect(contract.targets["linux-x64"].bootstrap.kind).toBe("compiled-linux-x64");
 });
+
+test("windows script route documents Restricted-policy detection and the standalone alternative, never a bypass", () => {
+  const docs = read("docs/portable-quick-start.md");
+  const contract = info();
+  const detection = contract.targets["windows-x64"].scriptRouteDetection;
+  expect(detection.detectFirst).toEqual(["Get-ExecutionPolicy -List", "Get-ExecutionPolicy"]);
+  expect(detection.blockedEffectivePolicies).toEqual(["Restricted", "AllSigned"]);
+  expect(detection.alternative).toContain("standalone installer");
+  expect(docs).toContain("Get-ExecutionPolicy -List");
+  expect(docs).toContain("Restricted");
+  expect(docs).toContain("Standalone installer");
+  // Detection/alternative only: no instruction may weaken host policy.
+  for (const text of [docs, JSON.stringify(detection), read("tools/install-portable.ps1")]) {
+    expect(text).not.toMatch(/Set-ExecutionPolicy|Unblock-File|-ExecutionPolicy\s+(Bypass|Unrestricted|RemoteSigned)/i);
+  }
+});

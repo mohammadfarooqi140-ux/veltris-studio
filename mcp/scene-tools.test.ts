@@ -137,7 +137,7 @@ describe('scene tools over native engine', () => {
         { time: 0, value: [3, 0.5, 0] }, { time: 1, value: [3, 1.5, 0] }, { time: 2, value: [3, 0.5, 0] }] }],
     });
     await call('animation_set_key', { clip_id: 'bob', target: 'ball', channel: 'position', time: 0.5, value: [3, 1.2, 0] });
-    expect((await call('animation_list')).clips[0].tracks[0].keys).toBe(3); // registry counts authored keys
+    expect((await call('animation_list')).clips[0].tracks[0].keys).toBe(4); // rehydrated native count incl. set_key
     const frame = await call('animation_preview', { clip_id: 'bob', time: 1, camera_id: 'cam-main', width: 256, height: 192 });
     expect(frame.mime).toBe('image/png');
     const glb = await call('export_glb', { name: `agent2-test-${suffix}` });
@@ -225,4 +225,79 @@ describe('Lantern Isle targeted edit via tools', () => {
     const png = await call('render_preview', { camera_id: LANTERN_ISLE_IDS.cameraId, width: 640, height: 480 });
     expect(png.bytes).toBeGreaterThan(5000);
   }, 60_000);
+});
+
+describe('animation registry rehydration (Alpha.5 HIGH wipe regression)', () => {
+  test('clip creation after reopen preserves existing rigs and clips', async () => {
+    const seed = new SceneTools(root);
+    const sc = (n: string, a: Any = {}) => seed.call(n, a) as Promise<Any>;
+    try {
+      await sc('scene_create', { name: `anim-seed-${suffix}`, request: 'seed rig+clip' });
+      await sc('material_create', { id: 'm', color: '#336699' });
+      await sc('create_box', { id: 'block', size: [1, 1, 1], material_id: 'm' });
+      await sc('create_group', { id: 'rig-root' });
+      await sc('create_group', { id: 'bone1', parent_id: 'rig-root' });
+      await seed.raw('transaction', { name: 'seed-animation', commands: [{ op: 'set_animation', args: { animation: {
+        version: 1, active: 'old',
+        rigs: [{ id: 'rig1', root: 'rig-root', bones: [{ id: 'bone1' }], skins: [] }],
+        clips: [{ id: 'old', name: 'Old', duration: 1, loop: false, tracks: [
+          { target: 'block', channel: 'position', interpolation: 'linear',
+            keys: [{ time: 0, value: [0, 0, 0] }, { time: 1, value: [0, 1, 0] }] }] }],
+      } } }] });
+      await sc('scene_save', { name: `anim-save-${suffix}` });
+    } finally { await seed.close(); }
+
+    // Fresh layer = empty local registry, exactly the wipe condition.
+    const t = new SceneTools(root);
+    const call = (n: string, a: Any = {}) => t.call(n, a) as Promise<Any>;
+    try {
+      await call('scene_create', { name: `anim-reopen-${suffix}`, request: 'reopen', source: `anim-save-${suffix}` });
+      const listed = await call('animation_list');
+      expect(listed.installed).toBe(true);
+      expect(listed.active).toBe('old');
+      expect(listed.rigs.map((r: Any) => r.id)).toEqual(['rig1']);
+      expect(listed.clips.map((c: Any) => c.id)).toEqual(['old']);
+
+      const dry = await call('animation_create_clip', { id: 'ghost', duration: 1, dry_run: true,
+        tracks: [{ target: 'block', channel: 'position', keys: [{ time: 0, value: [0, 0, 0] }] }] });
+      expect(dry.preserved_rigs).toEqual(['rig1']);
+      expect((await call('animation_list')).clips.map((c: Any) => c.id)).toEqual(['old']);
+
+      const created = await call('animation_create_clip', { id: 'new', duration: 1,
+        tracks: [{ target: 'block', channel: 'position',
+          keys: [{ time: 0, value: [0, 0, 0] }, { time: 1, value: [1, 0, 0] }] }] });
+      expect(created.preserved_rigs).toEqual(['rig1']);
+      expect(created.preserved_clips).toEqual(['old']);
+
+      const after = await call('animation_list');
+      expect(after.rigs.map((r: Any) => r.id)).toEqual(['rig1']);
+      expect(after.clips.map((c: Any) => c.id).sort()).toEqual(['new', 'old']);
+      expect(after.active).toBe('new');
+      // Native record itself, not just the registry view:
+      const scene = await t.bigRead('query_scene') as Any;
+      expect(scene.metadata.animation.rigs).toHaveLength(1);
+      expect(scene.metadata.animation.rigs[0].bones).toEqual([{ id: 'bone1' }]);
+      expect(scene.metadata.animation.clips.map((c: Any) => c.id).sort()).toEqual(['new', 'old']);
+    } finally { await t.close(); }
+  }, 60_000);
+
+  test('malformed native record fails closed (QA round 2)', async () => {
+    const t = new SceneTools(root);
+    const clip = { id: 'a', tracks: [{ target: 'x', channel: 'position', keys: [] }] };
+    const cases: Any[] = [
+      { metadata: 'corrupt' },
+      { metadata: { animation: { version: 1, active: 'a', rigs: [], clips: [{ id: 'a' }] } } },
+      { metadata: { animation: { version: 1, active: 'a', rigs: [], clips: [clip, clip] } } },
+      { metadata: { animation: { version: 1, active: 7, rigs: [{ id: 'r', bones: 'x' }], clips: [clip] } } },
+    ];
+    try {
+      for (const scene of cases) {
+        (t as Any).bigRead = async () => scene;
+        await expect(t.rehydrateAnimation()).rejects.toThrow(/malformed; refusing to overwrite/);
+      }
+      (t as Any).bigRead = async () => ({ metadata: { animation: {
+        version: 1, active: 'a', rigs: [{ id: 'r', bones: [], skins: [] }], clips: [clip] } } });
+      expect(await t.rehydrateAnimation()).toEqual({ installed: true, clips: ['a'], rigs: ['r'] });
+    } finally { await t.close(); }
+  });
 });

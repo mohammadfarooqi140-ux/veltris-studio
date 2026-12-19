@@ -11,7 +11,7 @@ name: Portable (Windows + Ubuntu)
 "on":
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, alpha51-rc]
   pull_request:
 
 permissions:

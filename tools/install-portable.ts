@@ -643,30 +643,78 @@ function removeStage(p: string) {
 }
 function cleanupStage() {
   if (stage && versions && path.dirname(stage) === versions &&
-    /^\.veltris-stage-[A-Za-z0-9]{6}$/.test(path.basename(stage))) {
+    /^\.veltris-stage-[A-Za-z0-9]{6,32}$/.test(path.basename(stage))) {
     removeStage(stage);
   }
   stage = undefined;
 }
-// A previous run killed outright (power loss, SIGKILL) can leave its staging
-// directory behind. It is installer-owned scratch, never an installed
-// version or a project, so the next run removes it before starting -- but
-// only once it is clearly stale: a fresh stage may belong to a concurrent
-// install still extracting, and deleting it mid-run breaks that install
-// (independent QA). One hour exceeds any single acquisition/extraction
-// timeout this installer allows itself.
+// A previous run killed outright (power loss, SIGKILL, killed process) can
+// leave its staging directory -- downloaded archive included -- behind,
+// and each run removing only its own staging meant that leftover sat in
+// versions/ forever. It is installer-owned scratch, never an installed
+// version or a project, so the next run's recovery sweep removes it
+// before starting: immediately when its recorded owner process is gone,
+// otherwise once it is over an hour old (the backstop for staging left
+// by older installers with no owner record, and for a recycled PID; one
+// hour exceeds any single acquisition/extraction timeout this installer
+// allows itself). A fresh stage with a live owner -- or no owner record
+// yet, the window between a concurrent run creating it and recording
+// its PID -- is left alone: deleting it mid-run breaks that install
+// (independent QA). The sweep covers every installer's staging name
+// shape (standalone 6, shell script 8, PowerShell 32 hex), so switching
+// routes still recovers the other route's leftover, and it runs before
+// the reuse check, so a rerun that only revalidates an existing install
+// still leaves zero staging behind.
 const STALE_STAGE_MS = 60 * 60 * 1000;
+function stageOwnerPid(p: string): number | undefined {
+  const marker = path.join(p, ".veltris-owner");
+  const s = statMaybe(marker);
+  if (!s || s.isSymbolicLink() || !s.isFile() || s.size > 32) return undefined;
+  const text = fs.readFileSync(marker, "utf8").trim();
+  if (!/^[0-9]+$/.test(text)) return undefined;
+  const pid = Number(text);
+  return pid > 1 ? pid : undefined;
+}
+function pidAlive(pid: number): boolean {
+  try { process.kill(pid, 0); }
+  catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+  if (isLinux()) {
+    // A zombie owner is dead even though kill(pid, 0) still succeeds.
+    try {
+      const stat = fs.readFileSync("/proc/" + pid + "/stat", "utf8");
+      if (stat.slice(stat.lastIndexOf(") ") + 2).startsWith("Z ")) return false;
+    } catch { /* owner exited between the checks; age backstop applies */ }
+  }
+  return true;
+}
 function cleanupStaleStages() {
   for (const f of fs.readdirSync(versions!, { withFileTypes: true })) {
-    if (/^\.veltris-stage-[A-Za-z0-9]{6}$/.test(f.name)) {
-      const p = path.join(versions!, f.name);
+    if (!/^\.veltris-stage-[A-Za-z0-9]{6,32}$/.test(f.name)) continue;
+    const p = path.join(versions!, f.name);
+    try {
       const s = statMaybe(p);
-      if (s && Date.now() - s.mtimeMs < STALE_STAGE_MS) continue;
-      removeStage(p);
+      if (!s) continue;
+      // Never touch another user's staging in a shared install root.
+      if (isLinux() && typeof process.getuid === "function" && s.uid !== process.getuid()) continue;
+      let remove = Date.now() - s.mtimeMs >= STALE_STAGE_MS;
+      if (!remove && s.isDirectory() && !s.isSymbolicLink()) {
+        const owner = stageOwnerPid(p);
+        // Pre-existing staging claiming our PID cannot be ours (the
+        // sweep runs before we create any staging): its owner is a dead
+        // earlier process whose PID was recycled to us.
+        if (owner !== undefined && (owner === process.pid || !pidAlive(owner))) remove = true;
+      }
+      if (remove) removeStage(p);
+    } catch {
+      process.stderr.write("Veltris installer: could not remove stale staging " + p +
+        "; existing installs were not removed. Rerun to retry.\n");
     }
   }
 }
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+const SIGNALS = process.platform === "linux"
+  ? [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]] as const
+  : [["SIGINT", 130], ["SIGTERM", 143]] as const;
+for (const [signal, code] of SIGNALS) {
   process.on(signal, () => {
     try { cleanupStage(); } catch { /* best effort on the way out */ }
     process.exit(code);
@@ -738,6 +786,7 @@ async function main() {
   } else {
     free(versions, r.asset.size);
     stage = fs.mkdtempSync(path.join(versions, ".veltris-stage-"));
+    fs.writeFileSync(path.join(stage, ".veltris-owner"), process.pid + "\n", { flag: "wx" });
     const archive = path.join(stage, isLinux() ? "asset.tar.gz" : "asset.zip");
     phase = "ACQUISITION";
     await acquire(r, archive, typeof a["--archive"] === "string" ? a["--archive"] : undefined);

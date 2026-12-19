@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
@@ -26,6 +26,9 @@ function fixture(extraFile = false, symlinkEntry = false) {
   const launcher = [
     "#!/bin/sh",
     'if [ "$1" = version ]; then',
+    // Lets the interruption regression park the installer mid-install
+    // (archive staged and extracted, health check running) until killed.
+    '  if [ -n "${VELTRIS_FIXTURE_SLEEP:-}" ]; then sleep 60; fi',
     `  echo '{"schemaVersion":1,"ok":true,"command":"version","version":"${ENGINE_RELEASE}","protocol":"veltris.headless/1","native":{"reachable":true,"revision":1}}'`,
     "  exit 0",
     "fi",
@@ -84,31 +87,34 @@ function fixture(extraFile = false, symlinkEntry = false) {
   return { root, archive, record, recordPath };
 }
 
-function run(script: string, args: string[]) {
+function argvFor(script: string, args: string[]): string[] {
   // The installer refuses root by design; when the suite itself runs as
   // root (some containers), drop to nobody for the installer process.
   const asRoot = typeof process.getuid === "function" && process.getuid() === 0;
-  if (asRoot) {
-    for (const arg of args) {
-      if (arg.startsWith(tmpdir())) {
-        spawnSync("chmod", ["-R", "a+rwX", arg.split("/").slice(0, 3).join("/")]);
-      }
+  if (!asRoot) return ["sh", script, ...args];
+  for (const arg of args) {
+    if (arg.startsWith(tmpdir())) {
+      spawnSync("chmod", ["-R", "a+rwX", arg.split("/").slice(0, 3).join("/")]);
     }
-    // nobody cannot traverse the checkout path in some containers.
-    const copy = join(mkdtempSync(join(tmpdir(), "veltris-script-copy-")), "install.sh");
-    copyFileSync(script, copy);
-    spawnSync("chmod", ["-R", "a+rwX", join(copy, "..")]);
-    script = copy;
   }
-  const result = asRoot
-    ? spawnSync("setpriv",
-        ["--reuid=nobody", "--regid=nogroup", "--clear-groups",
-         "env", "HOME=/tmp", "sh", script, ...args],
-        { encoding: "utf8" })
-    : spawnSync("sh", [script, ...args], { encoding: "utf8" });
+  // nobody cannot traverse the checkout path in some containers.
+  const copy = join(mkdtempSync(join(tmpdir(), "veltris-script-copy-")), "install.sh");
+  copyFileSync(script, copy);
+  spawnSync("chmod", ["-R", "a+rwX", join(copy, "..")]);
+  return ["setpriv", "--reuid=nobody", "--regid=nogroup", "--clear-groups",
+    "env", "HOME=/tmp", "sh", copy, ...args];
+}
+
+function run(script: string, args: string[]) {
+  const argv = argvFor(script, args);
+  const result = spawnSync(argv[0]!, argv.slice(1), { encoding: "utf8" });
   const line = result.stdout.trim().split("\n").at(-1) ?? "";
   return { status: result.status, stderr: result.stderr, json: JSON.parse(line) };
 }
+
+const stageNames = (installRoot: string) =>
+  readdirSync(join(installRoot, "versions")).filter(
+    (n) => n.startsWith(".veltris-stage-"));
 
 test.skipIf(!linuxOnly)("unstamped script refuses to guess without a record", () => {
   const { root } = fixture();
@@ -263,3 +269,95 @@ test.skipIf(!linuxOnly)("dot-component paths and duplicate record keys fail clos
     expect(dup.json.message).toContain("duplicate");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+// Regression (Dots, Alpha.5 HOLD): an interrupted install left its
+// staging directory -- downloaded archive included -- in versions/
+// forever, because each run only removed its own staging and the
+// recovery rerun never swept the dead run's. Kill the installer
+// mid-install (archive staged and extracted, health check parked),
+// then rerun: recovery must succeed and leave zero staging files,
+// with pre-existing installs untouched.
+test.skipIf(!linuxOnly)(
+  "interrupted install (SIGKILL/SIGINT) then recovery leaves zero staging",
+  async () => {
+    for (const signal of ["SIGKILL", "SIGINT"] as const) {
+      const { root, archive, recordPath } = fixture();
+      const script = join(repo, "tools/install-portable.sh");
+      const installRoot = join(root, "install");
+      try {
+        // A pre-existing install the sweep must never touch.
+        const keep = join(installRoot, "versions", "keep-existing");
+        mkdirSync(keep, { recursive: true });
+        writeFileSync(join(keep, "keep.txt"), "existing install\n");
+
+        const args = [
+          "--record", recordPath, "--archive", archive,
+          "--install-root", installRoot, "--skip-first",
+        ];
+        const argv = argvFor(script, args);
+        // detached spawn makes libuv set SIGINT/SIGQUIT to ignored in
+        // the child, inherited by the fixture sleep -- the installer
+        // would clean staging then hang in its health check until the
+        // sleep ended. A real terminal delivers SIGINT with default
+        // dispositions, so reset them in a wrapper before exec.
+        const wrapped = ["python3", "-c",
+          "import os,signal,sys;" +
+          "signal.signal(signal.SIGINT,signal.SIG_DFL);" +
+          "signal.signal(signal.SIGQUIT,signal.SIG_DFL);" +
+          "os.execvp(sys.argv[1],sys.argv[1:])", ...argv];
+        const child = spawn(wrapped[0]!, wrapped.slice(1), {
+          detached: true, // own process group, like a terminal Ctrl-C
+          env: { ...process.env, VELTRIS_FIXTURE_SLEEP: "1" },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        const exited = new Promise<{ code: number | null; signal: string | null }>(
+          (resolveExit) => child.on("exit", (code, sig) => resolveExit({ code, signal: sig })));
+        // Wait until the archive is staged and extracted and the health
+        // check is parked in the fixture launcher.
+        let staged = false;
+        for (let i = 0; i < 200 && !staged; i++) {
+          staged = stageNames(installRoot).some((name) =>
+            existsSync(join(installRoot, "versions", name, "asset.tar.gz")) &&
+            existsSync(join(installRoot, "versions", name, "payload")));
+          if (!staged) await Bun.sleep(50);
+        }
+        expect(staged).toBe(true);
+        await Bun.sleep(300); // health check parked in the fixture sleep
+        process.kill(-child.pid!, signal);
+        const exit = await Promise.race([
+          exited,
+          Bun.sleep(15_000).then(() => {
+            process.kill(-child.pid!, "SIGKILL");
+            throw Error("installer did not exit after " + signal);
+          }),
+        ]);
+        if (signal === "SIGKILL") {
+          expect(exit.signal).toBe("SIGKILL");
+          // The hard kill cannot clean up: staging is still there, and
+          // it is the recovery rerun's job to remove it.
+          expect(stageNames(installRoot).length).toBe(1);
+        } else {
+          // An interrupt cleans its own staging immediately.
+          expect(exit.code).toBe(130);
+          expect(stageNames(installRoot)).toEqual([]);
+        }
+
+        const recovery = run(script, args);
+        expect(recovery.status).toBe(0);
+        expect(recovery.json.ok).toBe(true);
+        expect(recovery.json.reused).toBe(false);
+        expect(stageNames(installRoot)).toEqual([]);
+        expect(readFileSync(join(keep, "keep.txt"), "utf8"))
+          .toBe("existing install\n");
+
+        const again = run(script, [
+          "--record", recordPath, "--install-root", installRoot, "--skip-first",
+        ]);
+        expect(again.json.ok).toBe(true);
+        expect(again.json.reused).toBe(true);
+        expect(stageNames(installRoot)).toEqual([]);
+      } finally { rmSync(root, { recursive: true, force: true }); }
+    }
+  },
+  30_000,
+);

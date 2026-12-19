@@ -394,6 +394,21 @@ jobs:
           print("Fixture verified: archive, installer, manifest and 7 notices match the record.")
           PY
 
+      # Sealed-archive regression (alpha.5 HOLD blocker 1): dependency
+      # closure over the exact built archive plus timed animation_preview
+      # through the packaged MCP server. This is the check whose absence
+      # shipped alpha.3/alpha.5 candidates without examples/forms.mjs while
+      # source tests stayed green. ARCHIVE_PATH is set by the verify steps
+      # above on both legs.
+      - name: Sealed archive closure + timed animation preview
+        shell: bash
+        env:
+          VELTRIS_SEALED_ARCHIVE: ${{ env.ARCHIVE_PATH }}
+        run: |
+          set -euo pipefail
+          test -n "$VELTRIS_SEALED_ARCHIVE"
+          bun --no-env-file --no-install test tools/sealed-archive.test.ts
+
       # Clean install into a fresh temp root with the toolchain stripped from
       # PATH. The installer also runs the first scene (--output), so this
       # covers install + first; version and edit run through the installed

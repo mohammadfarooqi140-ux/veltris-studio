@@ -23,7 +23,11 @@ cut, hash-recorded and verified.
   verifies every file against the hash-pinned manifest, health-checks
   the payload, then activates by atomic rename; a failure discards only
   its staging directory, leaves existing installs and projects
-  untouched, and is safe to rerun. Offline installs pass the verified
+  untouched, and is safe to rerun. Both installers record the staging
+  owner process and sweep staging left by an interrupted run (owner
+  gone, or over an hour old) on the next run, sparing a concurrent
+  install's live staging, so a recovery rerun leaves zero staging
+  behind. Offline installs pass the verified
   local archive (`-Archive` / `--archive`, download total 0), or use
   the standalone installer exactly as before. Neither route changes or
   bypasses any OS security setting: if PowerShell policy or SmartScreen

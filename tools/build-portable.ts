@@ -166,7 +166,20 @@ if(isWin){
   };
 }
 const exact = ["LICENSE","THIRD_PARTY_NOTICES.md","package.json","bun.lock",platform.launcher,
-  "examples/lantern-isle.ts","tools/portable-first.ts","tools/portable-platform.ts","tools/release-identity.ts","tools/auto-plan.ts",
+  "examples/lantern-isle.ts",
+  // Runtime dependencies of shipped modules that live outside the roots below
+  // (alpha.3 fix 59d68e70, lost when alpha.5 branched from pre-fix 96a447f and
+  // the snapshot upsert overwrote main's builder; restored for alpha.5):
+  // examples/forms.mjs is imported by core06, environment05, motion05,
+  // physics05, simulation and world; simulation/fixture.ts imports
+  // examples/marseille.mjs, which in turn imports builder/brig/waterfront/
+  // houses (and forms). app/server.ts serves app/index.html and app/studio.css
+  // via Bun.file. The dependency-closure guard below fails the build if a
+  // packaged module ever references a repo file that is not packaged.
+  "examples/forms.mjs","examples/marseille.mjs","examples/builder.mjs",
+  "examples/brig.mjs","examples/waterfront.mjs","examples/houses.mjs",
+  "app/index.html","app/studio.css",
+  "tools/portable-first.ts","tools/portable-platform.ts","tools/release-identity.ts","tools/auto-plan.ts",
   "core/Cargo.lock","geometry/Cargo.lock","render04/Cargo.lock","core/DEPENDENCIES.json",
   "docs/mcp-clients.md","docs/mcp.md","docs/mcp-architecture.md","docs/geometry-processing.md","docs/semantic-geometry.md","docs/modelling.md","docs/rendering-alpha7.md","animation08/README.md","cad09/README.md","efficiency/wasm/mesh-stats.wasm"];
 const roots = new Set([
@@ -224,6 +237,63 @@ if(threeVersion!=="0.160.0")throw Error("three must match bun.lock (0.160.0).");
 for(const f of ["package.json","LICENSE","build/three.module.js",
   "examples/jsm/loaders/GLTFLoader.js","examples/jsm/utils/BufferGeometryUtils.js","examples/jsm/controls/OrbitControls.js"]){
   add("node_modules/three/"+f,join(three,f));
+}
+// Dependency-closure guard: every relative import/export/dynamic-import/
+// require, `new URL("./x", import.meta.url)` worker/entry reference and
+// `Bun.file(join(import.meta.dir, "x"))` static file in a packaged module
+// must resolve to another packaged file, and every bare specifier must be a
+// node:/bun: builtin or land in the packaged node_modules subset. This is
+// the alpha.3 guard (59d68e70) whose absence from the alpha.5 lineage
+// shipped candidates without examples/forms.mjs (imported by eight packaged
+// modules) and examples/marseille.mjs, breaking timed animation previews in
+// the installed package while source tests stayed green. The sealed-archive
+// regression test (tools/sealed-archive.test.ts) re-checks the built archive
+// independently; this guard fails the build before an archive exists.
+{
+  const packaged=new Set(fileOrder.map(pathKey));
+  const missing=new Map<string,string[]>();
+  const note=(target:string,from:string)=>{
+    const list=missing.get(target)??[];list.push(from);missing.set(target,list);
+  };
+  const resolveRef=(importer:string,spec:string):string|null=>{
+    const base=join(dirname(importer),spec).split(sep).join("/");
+    const candidates=[base,...[".ts",".tsx",".js",".mjs",".cjs",".json",".d.mts",".d.ts"].map(e=>base+e),
+      ...[".ts",".js",".mjs"].map(e=>base+"/index"+e)];
+    if(base.endsWith(".js"))candidates.push(base.slice(0,-3)+".ts",base.slice(0,-3)+".mjs");
+    for(const c of candidates)if(existsSync(join(project,c))&&lstatSync(join(project,c)).isFile())return c;
+    return null;
+  };
+  const refPatterns=[
+    /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](\.[^"']+)["']/g,
+    /new URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
+    /Bun\.file\(\s*join\(\s*import\.meta\.dir\s*,\s*["']([^"']+)["']\s*\)\s*\)/g,
+  ];
+  for(const path of fileOrder){
+    if(!/\.(?:ts|js|mjs|cjs)$/.test(path)||path.startsWith("node_modules/"))continue;
+    const text=readFileSync(fileMap.get(pathKey(path))!,"utf8");
+    for(const pattern of refPatterns){
+      for(const match of text.matchAll(pattern)){
+        const spec=match[1]!.startsWith(".")?match[1]!:"./"+match[1]!;
+        const target=resolveRef(path,spec);
+        if(target&&!packaged.has(pathKey(target)))note(target,path);
+      }
+    }
+    // Bare specifiers: node:/bun: builtins resolve in the bundled runtime;
+    // anything else must land in the packaged node_modules subset ("three"
+    // maps to its packaged build/addons; other packages are not packaged, so
+    // a new bare dependency fails here until it is allowlisted deliberately).
+    // The charset keeps `from "..."` inside prose/template strings out.
+    for(const match of text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']((?:@[\w.-]+\/)?[\w.-]+(?:\/[\w./-]*)?)["']/g)){
+      const spec=match[1]!;
+      if(spec.startsWith(".")||spec.startsWith("node:")||spec.startsWith("bun:"))continue;
+      const target=spec==="three"?"node_modules/three/build/three.module.js"
+        :spec.startsWith("three/")?"node_modules/three/"+spec.slice("three/".length).replace(/^addons\//,"examples/jsm/")
+        :"node_modules/"+spec;
+      if(!packaged.has(pathKey(target)))note(target,path);
+    }
+  }
+  if(missing.size)throw Error("Packaged modules reference files outside the package allowlist:\n"+
+    [...missing.entries()].sort().map(([t,from])=>"  "+t+" <- "+[...new Set(from)].sort().join(", ")).join("\n"));
 }
 fileOrder.sort();
 if(existsSync(stage)||existsSync(archive)||existsSync(join(out,"portable-release.pending.json"))||existsSync(join(out,"portable-release.json")))throw Error("Use a fresh release staging folder; existing artifacts are never overwritten.");

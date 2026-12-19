@@ -153,8 +153,14 @@ How the script route stays fail-closed:
 3. Failure recovery is boring on purpose: a failed download, hash
    mismatch or health check discards only the script's staging
    directory, leaves every existing install and project untouched, and
-   is safe to rerun. Existing projects are never overwritten, and a
-   verified existing install is reused with zero downloads.
+   is safe to rerun. Interrupting a run cleans its staging up; a run
+   killed outright cannot, so each staging directory records its owner
+   process and the next run of either installer removes staging whose
+   owner is gone (or that is over an hour old) before starting, while
+   sparing a concurrent install's live staging -- a recovery rerun
+   leaves zero staging behind. Existing projects are never
+   overwritten, and a verified existing install is reused with zero
+   downloads.
 4. No OS security setting is changed or bypassed. Never pipe a download
    into a shell, never change PowerShell execution policy or unblock
    files, never disable SmartScreen, and never use `sudo`/root (the

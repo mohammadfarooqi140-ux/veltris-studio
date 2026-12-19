@@ -13,11 +13,31 @@
 import {
   McpToolError, type JsonObject, type JsonSchema, type McpToolContext, type McpToolDefinition,
 } from '../headless/mcp/types';
-import {
-  SemanticError, alignObjects, checkConstraints, clearanceBetween, distributeObjects,
-  fillHoles, generateUvs, selectFaces, snapPoint, solveConstraints, wallThickness,
-  type SemanticMesh, type SemanticObject,
-} from '../semantic/index';
+import type { SemanticMesh, SemanticObject } from '../semantic/index';
+
+// Cold start: semantic/ implementation loads on the first semantic.*
+// call, not at registry advertisement (see geometry-tools.ts).
+type Semantic = typeof import('../semantic/index');
+let SemanticError: Semantic['SemanticError'];
+let alignObjects: Semantic['alignObjects'];
+let checkConstraints: Semantic['checkConstraints'];
+let clearanceBetween: Semantic['clearanceBetween'];
+let distributeObjects: Semantic['distributeObjects'];
+let fillHoles: Semantic['fillHoles'];
+let generateUvs: Semantic['generateUvs'];
+let selectFaces: Semantic['selectFaces'];
+let snapPoint: Semantic['snapPoint'];
+let solveConstraints: Semantic['solveConstraints'];
+let wallThickness: Semantic['wallThickness'];
+let implReady: Promise<void> | undefined;
+function loadImpl(): Promise<void> {
+  implReady ??= (async () => {
+    ({ SemanticError, alignObjects, checkConstraints, clearanceBetween, distributeObjects,
+       fillHoles, generateUvs, selectFaces, snapPoint, solveConstraints, wallThickness }
+      = await import('../semantic/index'));
+  })();
+  return implReady;
+}
 
 const numberArray: JsonSchema = { type: 'array', items: { type: 'number' }, maxItems: 3_000_000 };
 const vec3: JsonSchema = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 };
@@ -97,7 +117,7 @@ const tool = (
   inputSchema: { type: 'object', additionalProperties: false, required, properties },
   annotations: { readOnlyHint: readOnly, destructiveHint: false, openWorldHint: false },
   timeoutMs: 900_000,
-  handler,
+  handler: async (args, ctx) => { await loadImpl(); return handler(args, ctx); },
 });
 function maybeWrite(ctx: McpToolContext, args: JsonObject, suffix: string, payload: unknown) {
   if (args.output_name === undefined) return undefined;

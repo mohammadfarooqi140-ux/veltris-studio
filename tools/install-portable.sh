@@ -12,7 +12,11 @@
 #      file matches the hash-pinned release-files.json manifest, and the
 #      payload passes its launcher health check; activation is an atomic
 #      rename, so a failure leaves any existing install untouched and a
-#      rerun is safe.
+#      rerun is safe. Interrupts clean up the staging directory; a run
+#      killed outright (SIGKILL, power loss) cannot, so each staging
+#      directory records its owner PID and the next run's recovery sweep
+#      removes staging whose owner is gone (or that is over an hour
+#      old), while sparing a concurrent install's live staging.
 #   2. Maintainer/fixture mode: pass --record <schema-1 record.json> with an
 #      unstamped checkout copy. The record is then the trust root, exactly
 #      as with the standalone installer. An unstamped script with no record
@@ -68,7 +72,74 @@ cleanup() {
     esac
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# An interrupt must stop the install, not just delete its staging and let
+# the script carry on into the next phase (the old trap did exactly
+# that). Exit with the conventional 128+signal status.
+trap 'cleanup; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
+# Recovery sweep for staging a previous run could not clean up itself
+# (SIGKILL, power loss, closed terminal): without it the downloaded
+# archive sat in versions/ forever, because each run only removed its
+# own staging. A staging directory is installer-owned scratch, never an
+# installed version or a project. Remove it when its recorded owner
+# process is gone, or when it is over an hour old (the backstop for
+# staging left by older installers with no owner record, and for a
+# recycled PID; one hour exceeds every timeout this script allows
+# itself). A fresh staging directory with a live owner -- or no owner
+# record yet, the window between a concurrent run creating it and
+# recording its PID -- is left alone. Only entries owned by this user
+# and matching the installers' staging name shape are ever touched;
+# installed versions and projects cannot match that shape.
+sweep_stale_stages() {
+  now=$(date +%s)
+  for entry in "$versions"/.veltris-stage-*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    suffix=${entry##*/.veltris-stage-}
+    case $suffix in ''|*[!A-Za-z0-9]*) continue ;; esac
+    [ "${#suffix}" -ge 6 ] && [ "${#suffix}" -le 32 ] || continue
+    [ -O "$entry" ] || continue
+    mtime=$(stat -c %Y -- "$entry" 2>/dev/null) || continue
+    remove=0
+    if [ $((now - mtime)) -ge 3600 ]; then
+      remove=1
+    elif [ -d "$entry" ] && [ ! -L "$entry" ] &&
+        [ -f "$entry/.veltris-owner" ] && [ ! -L "$entry/.veltris-owner" ]; then
+      owner=$(head -n 1 -- "$entry/.veltris-owner" 2>/dev/null)
+      case $owner in ''|*[!0-9]*) ;;
+        *)
+          if [ "$owner" -gt 1 ]; then
+            if [ "$owner" = "$$" ]; then
+              # Pre-existing staging claiming our PID: it cannot be
+              # ours (the sweep runs before we create any staging),
+              # so its owner is a dead earlier process whose PID was
+              # recycled to us.
+              remove=1
+            elif [ ! -d "/proc/$owner" ]; then
+              # /proc existence, not kill -0: kill also fails with
+              # EPERM for a live process owned by another user.
+              remove=1
+            elif [ -r "/proc/$owner/stat" ] &&
+                [ "$(sed 's/^.*) //' "/proc/$owner/stat" 2>/dev/null |
+                     awk '{print $1}')" = Z ]; then
+              remove=1
+            fi
+          fi ;;
+      esac
+    fi
+    if [ "$remove" = 1 ]; then
+      if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+        rm -rf -- "$entry" 2>/dev/null ||
+          printf 'Veltris installer: could not remove stale staging %s; existing installs were not removed. Rerun to retry.\n' "$entry" >&2
+      else
+        rm -f -- "$entry" 2>/dev/null ||
+          printf 'Veltris installer: could not remove stale staging %s; existing installs were not removed. Rerun to retry.\n' "$entry" >&2
+      fi
+    fi
+  done
+}
 
 record='' archive='' install_root='' output='' profile=auto skip_first=0
 seen=' '
@@ -103,7 +174,7 @@ phase=HOST
   fail "Portable support is Linux x64 (x86_64, Ubuntu 24.04 x64 verified) and Windows x64 only; this host is $(uname -s)/$(uname -m). Use a supported machine or the documented source path; do not emulate the x64 package."
 [ "$(id -u)" != 0 ] ||
   fail "Do not run the Veltris installer as root or with sudo. Run it as your standard user; it installs per-user under ~/.local/share/veltris-studio by default."
-for tool in tar gzip sha256sum awk sed grep sort find df; do
+for tool in tar gzip sha256sum awk sed grep sort find df stat; do
   command -v "$tool" >/dev/null 2>&1 || fail "Required stock tool missing: $tool. Install nothing on this script's say-so; use the standalone installer or a stock Ubuntu 24.04 x64 host."
 done
 
@@ -299,8 +370,14 @@ health_check() {
   HEALTH=$out
 }
 
+# Recover staging left by an interrupted earlier run before creating
+# our own; this also runs on the reuse path, so a rerun that only
+# revalidates an existing install still leaves zero staging behind.
+sweep_stale_stages
 stage=$(mktemp -d "$versions/.veltris-stage-XXXXXXXX") ||
   fail "Could not create a staging directory under $versions."
+printf '%s\n' "$$" > "$stage/.veltris-owner" ||
+  fail "Could not record staging ownership under $versions."
 reused=0
 if [ -d "$folder" ] && [ ! -L "$folder" ]; then
   reused=1

@@ -4,15 +4,21 @@ import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:
 import {homedir,tmpdir} from 'node:os';
 import {isDeepStrictEqual} from 'node:util';
 import type {Args, Scene} from '../app/contracts';
-import {Engine, location} from '../headless/engine';
-import {choose} from './auto-plan';
+import type {Engine} from '../headless/engine';
+import type {choose as ChooseFn} from './auto-plan';
 import {portablePlatform, requirePortablePlatform, type PortablePlatform} from './portable-platform';
 import {ENGINE_RELEASE} from './release-identity';
-import {buildLanternIsle, finishLanternPreview, LANTERN_ISLE_SEED} from '../examples/lantern-isle';
 
 const IDs = {roofId:'lantern-isle-roof', treeId:'lantern-isle-tree-west', cameraId:'lantern-isle-camera'};
 const stem = 'Lantern Isle';
-const defaultSeed = LANTERN_ISLE_SEED;
+// Cold start: Engine, auto-plan and the Lantern Isle example load only
+// for first/edit/version. `mcp` and `help` must not pay for them (mcp
+// loads its own server graph; help loads almost nothing). `location`
+// is the install root: this file sits in tools/, headless/engine.ts in
+// headless/, both one level below the root, so this equals the
+// `location` export of headless/engine.ts.
+const location=resolve(import.meta.dir,'..');
+let choose:typeof ChooseFn;
 const supportedVersion = ENGINE_RELEASE; // tools/release-identity.ts
 const schemaVersion = 1;
 function jsonLine(value:unknown){return JSON.stringify(value).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
@@ -65,9 +71,10 @@ function flags(argv:string[]) {
   const profile=opts['--profile']??'auto';
   requireThat(profile==='auto'||profile==='cpu','Use --profile auto or --profile cpu','invalid_arguments');
   requireThat(command!=='edit'||opts['--project'],'edit requires --project <saved.veltris.json>','invalid_arguments');
-  const seed=opts['--seed']??String(defaultSeed);
-  requireThat(/^\d{1,10}$/.test(seed)&&Number(seed)<=0xffffffff,'Seed must be a whole number from 0 to 4294967295','invalid_arguments');
-  return {command,opts,profile:profile as 'auto'|'cpu',seed:Number(seed)};
+  const seed=opts['--seed'];
+  requireThat(seed===undefined||(/^\d{1,10}$/.test(seed)&&Number(seed)<=0xffffffff),'Seed must be a whole number from 0 to 4294967295','invalid_arguments');
+  // Undefined seed = LANTERN_ISLE_SEED, resolved when the example loads.
+  return {command,opts,profile:profile as 'auto'|'cpu',seed:seed===undefined?undefined:Number(seed)};
 }
 const appRoot=(()=>{try{return realpathSync(location);}catch{return location;}})();
 function isInApp(path:string){const rel=relative(appRoot,path);return rel===''||(!isAbsolute(rel)&&rel.split(sep)[0]!=='..');}
@@ -168,7 +175,7 @@ async function health(c:Client){
 }
 async function policy(c:Client,requested:'auto'|'cpu',previous?:Args){
   const before=await c.call('compute_status');
-  const auto=choose(before as unknown as Parameters<typeof choose>[0]).args;
+  const auto=choose(before as unknown as Parameters<typeof ChooseFn>[0]).args;
   const picked=previous??(requested==='cpu'?{mode:'Custom',settings:{gpu:'cpu',workers:1,backgroundJobs:1,adaptive:true}}:auto);
   const plan=await c.call('compute_plan',picked), set=await c.call('set_computation_mode',picked);
   const current=await c.call('compute_status');
@@ -262,6 +269,10 @@ async function run(){
   }
   requireDescriptor();
   for(const key of Object.keys(process.env))if(/^VELTRIS_/i.test(key))delete process.env[key];
+  const [{Engine},{choose:chooseImpl},{buildLanternIsle,finishLanternPreview,LANTERN_ISLE_SEED}]=await Promise.all([
+    import('../headless/engine'),import('./auto-plan'),import('../examples/lantern-isle')]);
+  choose=chooseImpl;
+  const defaultSeed=a.seed??LANTERN_ISLE_SEED;
   const target=a.command==='version'?null:outputTarget(a.opts['--output']);
   const clock:Record<string,number>={};
   const input=a.command==='edit'?sourceAsset(a.opts['--project']):null;
@@ -277,7 +288,7 @@ async function run(){
     const c=client(author);
     let v:Awaited<ReturnType<typeof health>>, authorProfile:Awaited<ReturnType<typeof policy>>|undefined;
     let scenePath:string;
-    let seed=a.seed;
+    let seed=defaultSeed;
     try{
       v=await health(c);clock.startupMs=ms(t);
       if(a.command==='version')return {schemaVersion,ok:true,command:a.command,...v,timings:{...clock,totalMs:ms(started)}};
@@ -307,7 +318,7 @@ async function run(){
           {op:'transform_object',args:{id:IDs.treeId,position}},
         ]});
       }else {
-        const built=await buildLanternIsle(c,a.seed);
+        const built=await buildLanternIsle(c,defaultSeed);
         requireThat(built.roofId===IDs.roofId&&built.treeId===IDs.treeId&&built.cameraId===IDs.cameraId,'Unexpected Lantern Isle IDs');
       }
       await c.call('validate_scene');

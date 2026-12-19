@@ -29,35 +29,54 @@ import {
   type McpToolContext,
   type McpToolDefinition,
 } from '../headless/mcp/types';
-import {
-  diagnoseMesh,
-  diagnoseScene,
-  repairMesh,
-  repairScene,
-  type MeshInput,
-  type MeshOutput,
-  type MeshReport,
-  type RepairOptions,
+import type {
+  MeshInput, MeshOutput, MeshReport, RepairOptions,
 } from '../meshrepair/index';
-import {
-  generateCollision,
-  generateLods,
-  optimiseVertices,
-  shapeToMesh,
-  simplifyMesh,
-  writeGlb,
-  PRESETS,
-  type CollisionKind,
-  type OptMesh,
-  type PresetName,
-} from '../optimise/index';
-import { BooleanError, meshBoolean, type BooleanOperation } from '../meshboolean/index';
+import type { CollisionKind, OptMesh, PresetName } from '../optimise/index';
+import type { BooleanOperation } from '../meshboolean/index';
+
+// Cold start: the meshrepair/optimise/meshboolean implementations
+// (~250 KiB of source) are only needed when a geometry.* tool actually
+// runs, not to advertise/discover the registry. They load on the first
+// geometry call (tool() below awaits loadImpl()); definitions, schemas
+// and parseGlbMeshes stay static and unchanged. A broken install now
+// fails that first call instead of server startup.
+type Meshrepair = typeof import('../meshrepair/index');
+type Optimise = typeof import('../optimise/index');
+type Meshboolean = typeof import('../meshboolean/index');
+let diagnoseMesh: Meshrepair['diagnoseMesh'];
+let diagnoseScene: Meshrepair['diagnoseScene'];
+let repairMesh: Meshrepair['repairMesh'];
+let repairScene: Meshrepair['repairScene'];
+let generateCollision: Optimise['generateCollision'];
+let generateLods: Optimise['generateLods'];
+let optimiseVertices: Optimise['optimiseVertices'];
+let shapeToMesh: Optimise['shapeToMesh'];
+let simplifyMesh: Optimise['simplifyMesh'];
+let writeGlb: Optimise['writeGlb'];
+let PRESETS: Optimise['PRESETS'];
+let BooleanError: Meshboolean['BooleanError'];
+let meshBoolean: Meshboolean['meshBoolean'];
+let implReady: Promise<void> | undefined;
+function loadImpl(): Promise<void> {
+  implReady ??= (async () => {
+    const [meshrepair, optimise, meshboolean] = await Promise.all([
+      import('../meshrepair/index'), import('../optimise/index'), import('../meshboolean/index'),
+    ]);
+    ({ diagnoseMesh, diagnoseScene, repairMesh, repairScene } = meshrepair);
+    ({ generateCollision, generateLods, optimiseVertices, shapeToMesh, simplifyMesh, writeGlb, PRESETS } = optimise);
+    ({ BooleanError, meshBoolean } = meshboolean);
+  })();
+  return implReady;
+}
 import type { Scene } from '../app/contracts';
 import { applyTransform, type V3 } from './geometry';
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TRIANGLES = 1_000_000;
-const PRESET_NAMES = Object.keys(PRESETS) as PresetName[];
+// Literal copy of Object.keys(PRESETS) so the schema needs no impl load;
+// mcp/cold-start.test.ts pins it against the real PRESETS keys.
+const PRESET_NAMES: PresetName[] = ['max-fidelity', 'balanced', 'game-ready', 'mobile', 'web'];
 
 const basename: JsonSchema = {
   type: 'string', minLength: 1, maxLength: 64,
@@ -756,7 +775,7 @@ const tool = (
   inputSchema: { type: 'object', additionalProperties: false, required, properties },
   annotations: { readOnlyHint: readOnly, destructiveHint: false, openWorldHint: false },
   timeoutMs: 900_000,
-  handler,
+  handler: async (args, ctx) => { await loadImpl(); return handler(args, ctx); },
 });
 
 export function createGeometryTools(): McpToolDefinition[] {

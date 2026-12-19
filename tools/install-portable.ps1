@@ -10,7 +10,11 @@
 # executed until size and SHA-256 match the pins, every extracted file
 # matches the hash-pinned manifest, and the payload passes its launcher
 # health check; activation is an atomic rename, failures leave existing
-# installs untouched, and a rerun is safe. An unstamped checkout copy
+# installs untouched, and a rerun is safe. A run killed outright cannot
+# clean its staging directory, so each staging directory records its
+# owner PID and the next run's recovery sweep removes staging whose
+# owner is gone (or that is over an hour old), while sparing a
+# concurrent install's live staging. An unstamped checkout copy
 # refuses to guess: it requires -ReleaseRecord (maintainer/fixture mode),
 # and a supplied record may only agree with stamped pins, never override
 # them. Verify this script's own SHA-256 against the release
@@ -231,6 +235,59 @@ function Assert-Installed([string]$folder) {
   Pe-X64 (Inside $folder $record.nativeWorker)
   return ($total+(Get-Item -LiteralPath $m).Length)
 }
+function Remove-StaleStages([string]$versions) {
+  # Recovery sweep for staging a previous run could not clean up itself
+  # (killed process, closed window, power loss): without it the
+  # downloaded archive sat in versions\ forever, because each run only
+  # removed its own staging. A staging directory is installer-owned
+  # scratch, never an installed version or a project. Remove it when
+  # its recorded owner process is gone, or when it is over an hour old
+  # (the backstop for staging left by older installers with no owner
+  # record, and for a recycled PID). A fresh staging directory with a
+  # live owner -- or no owner record yet, the window between a
+  # concurrent run creating it and recording its PID -- is left alone.
+  # Only direct children matching the installers' staging name shape
+  # are ever touched; installed versions and projects cannot match it.
+  $now=[DateTime]::UtcNow
+  foreach ($item in @(Get-ChildItem -LiteralPath $versions -Force -ErrorAction SilentlyContinue)) {
+    if ($item.Name -notmatch '^\.veltris-stage-[A-Za-z0-9]{6,32}$') { continue }
+    try {
+      $remove=($now-$item.LastWriteTimeUtc).TotalSeconds -ge 3600
+      $isDir=$item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+      if (-not $remove -and $isDir) {
+        $marker=Join-Path $item.FullName '.veltris-owner'
+        $m=Get-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+        if ($m -and -not $m.PSIsContainer -and -not ($m.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $m.Length -le 32) {
+          $owner=0
+          if ([int]::TryParse(([IO.File]::ReadAllText($marker)).Trim(),[ref]$owner) -and $owner -gt 1) {
+            # Pre-existing staging claiming our PID cannot be ours (the
+            # sweep runs before we create any staging): its owner is a
+            # dead earlier process whose PID was recycled to us.
+            if ($owner -eq $PID -or -not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { $remove=$true }
+          }
+        }
+      }
+      if ($remove) {
+        if ($isDir) {
+          # Never recurse through a reparse point planted inside
+          # staging; leave such a directory for a human instead.
+          $link=Get-ChildItem -LiteralPath $item.FullName -Recurse -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } |
+            Select-Object -First 1
+          if ($link) {
+            [Console]::Error.WriteLine("Veltris installer: stale staging $($item.FullName) contains a reparse point and was left in place; existing installs were not removed.")
+            continue
+          }
+          Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop
+        } else {
+          Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+        }
+      }
+    } catch {
+      [Console]::Error.WriteLine("Veltris installer: could not remove stale staging $($item.FullName); existing installs were not removed. Rerun to retry.")
+    }
+  }
+}
 function Invoke-Launcher([string]$folder,[string]$verb,[string]$outputPath) {
   $entry=Inside $folder $record.launcher
   # Windows PowerShell dispatches .cmd via cmd.exe. Keep shell syntax out of input paths.
@@ -301,6 +358,10 @@ try {
     $null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($project))
   } else { $project=$null }
   $null=[IO.Directory]::CreateDirectory($versions)
+  # Recover staging left by an interrupted earlier run before creating
+  # our own; this also runs on the reuse path, so a rerun that only
+  # revalidates an existing install still leaves zero staging behind.
+  Remove-StaleStages $versions
   Mark 'destination'
   $reused=Test-Path -LiteralPath $folder
   if ($reused) {
@@ -315,6 +376,7 @@ try {
     if ($drive.AvailableFreeSpace -lt ([long]$record.asset.size+33554432)) { throw 'Insufficient free disk space for the pinned archive.' }
     $stage=Join-Path $versions ('.veltris-stage-'+[guid]::NewGuid().ToString('N'))
     $null=[IO.Directory]::CreateDirectory($stage)
+    [IO.File]::WriteAllText((Join-Path $stage '.veltris-owner'),"$PID`n")
     $z=Join-Path $stage 'asset.zip'
     $script:phase='ACQUISITION'
     if ($Archive) {

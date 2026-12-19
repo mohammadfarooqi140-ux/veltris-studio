@@ -10,12 +10,40 @@
  * {file, bytes, sha256} receipts. All CAD maths is millimetres internally.
  */
 import { McpToolError, type JsonObject, type JsonSchema, type McpToolContext, type McpToolDefinition } from '../headless/mcp/types';
-import {
-  type CadMesh, readStl, writeStlAscii, writeStlBinary, scaleMesh,
-  analyzePrintability, suggestOrientation, rotateMesh, sitOnPlate, PRINT_MATERIALS,
-} from './index';
-import { read3mf, write3mf, writeStepAp214, writeDrawingSvg, STEP_FEASIBILITY } from './formats';
-import { meshStats } from '../optimise/mesh';
+import type { CadMesh } from './index';
+
+// Cold start: cad09 + optimise/mesh implementations load on the first
+// cad.* call, not at registry advertisement (see mcp/geometry-tools.ts).
+type Cad = typeof import('./index');
+type CadFormats = typeof import('./formats');
+type OptimiseMesh = typeof import('../optimise/mesh');
+let readStl: Cad['readStl'];
+let writeStlAscii: Cad['writeStlAscii'];
+let writeStlBinary: Cad['writeStlBinary'];
+let scaleMesh: Cad['scaleMesh'];
+let analyzePrintability: Cad['analyzePrintability'];
+let suggestOrientation: Cad['suggestOrientation'];
+let rotateMesh: Cad['rotateMesh'];
+let sitOnPlate: Cad['sitOnPlate'];
+let read3mf: CadFormats['read3mf'];
+let write3mf: CadFormats['write3mf'];
+let writeStepAp214: CadFormats['writeStepAp214'];
+let writeDrawingSvg: CadFormats['writeDrawingSvg'];
+let STEP_FEASIBILITY: CadFormats['STEP_FEASIBILITY'];
+let meshStats: OptimiseMesh['meshStats'];
+let implReady: Promise<void> | undefined;
+function loadImpl(): Promise<void> {
+  implReady ??= (async () => {
+    const [cad, formats, mesh] = await Promise.all([
+      import('./index'), import('./formats'), import('../optimise/mesh'),
+    ]);
+    ({ readStl, writeStlAscii, writeStlBinary, scaleMesh,
+       analyzePrintability, suggestOrientation, rotateMesh, sitOnPlate } = cad);
+    ({ read3mf, write3mf, writeStepAp214, writeDrawingSvg, STEP_FEASIBILITY } = formats);
+    ({ meshStats } = mesh);
+  })();
+  return implReady;
+}
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const fail = (code: string, message: string): never => { throw new McpToolError(code, message); };
@@ -43,7 +71,8 @@ const sourceProps: Record<string, JsonSchema> = {
     description: 'Unit of the inline mesh (default millimeter). Ignored for file sources (3MF carries its unit; STL is assumed millimetre).' },
 };
 const materialProp: JsonSchema = {
-  type: 'string', enum: Object.keys(PRINT_MATERIALS),
+  // Literal copy of Object.keys(PRINT_MATERIALS); pinned by mcp/cold-start.test.ts.
+  type: 'string', enum: ['pla', 'petg', 'abs', 'tpu', 'resin'],
   description: 'Print material preset (default pla).',
 };
 const UNIT_SCALE: Record<string, number> = { millimeter: 1, centimeter: 10, meter: 1000, inch: 25.4 };
@@ -89,7 +118,8 @@ const tool = (name: string, title: string, description: string,
   name, title, description,
   inputSchema: { type: 'object', additionalProperties: false, required, properties },
   annotations: { readOnlyHint: readOnly, destructiveHint: false, openWorldHint: false },
-  timeoutMs: 900_000, handler,
+  timeoutMs: 900_000,
+  handler: async (args, ctx) => { await loadImpl(); return handler(args, ctx); },
 });
 
 export function createCadTools(): McpToolDefinition[] {

@@ -6,9 +6,13 @@ import {authorizeNative,ensure,Fault,failure,nativeName,only,parse,queries,stem,
 export {failure} from './guard';
 import {parseObj} from './obj';
 import {ComputeManager} from '../compute/manager.ts';
-import {renderScene} from './render';
-import {livingSnapshot} from './living-export';
-import {pickRegion} from './region';
+// Cold start: ./render, ./region and ./living-export statically pull
+// viewport/cpu + world/spatial, i.e. three.module.js (1.24 MB, ~45 ms of
+// the ~105 ms MCP startup on the profiling VM, more cold on Windows).
+// Only render_view / render_region / export_living_glb need them, so
+// dispatch() dynamic-imports them on first use (same pattern as
+// ./extensions and ../intelligence below). The first such op pays the
+// import once; every other op never loads three at all.
 import type {CreationStudio} from '../intelligence/index';
 
 export class Broker {
@@ -98,6 +102,7 @@ export class Broker {
     if(op==='export_living_glb'){
       const loaded=await this.core.call('query_scene',{},expected);
       if(!loaded.ok)return loaded;
+      const {livingSnapshot}=await import('./living-export');
       return {id:0,ok:true,result:await livingSnapshot(loaded.result as Scene,args,this.files)};
     }
     if(['save_scene','load_scene','recover_scene','export_asset'].includes(op)) {
@@ -127,10 +132,12 @@ export class Broker {
       const snapshot=await this.core.call('query_scene',{},expected);
       if(!snapshot.ok)return snapshot;
       const {region,...view}=args;
+      const [{pickRegion},{renderScene}]=await Promise.all([import('./region'),import('./render')]);
       const value=pickRegion(snapshot.result as Scene,region);
       return {id:0,ok:true,result:{...renderScene(value.scene,view),spatial:value.stats}};
     }
     if(op==='render_view') {
+      const {renderScene}=await import('./render');
       const scene=await this.core.call('query_scene',{},expected);
       if(!scene.ok)return scene;
       const {time,clip_id,...settings}=args;

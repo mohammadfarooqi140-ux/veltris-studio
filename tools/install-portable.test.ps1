@@ -107,6 +107,36 @@ try {
  $null=Trial 'unsafe-entry' $unsafe $blockedZip $ins '' 'EXTRACTION'
  $null=Trial 'old-version-after-failures' $good '' $ins '' 'OK'
  if (@(Get-ChildItem -LiteralPath (Join-Path $ins 'versions') -Force).Count -ne 1) {throw 'Failed version activated or owned staging was not removed.'}
+ # Recovery sweep (Dots, Alpha.5 HOLD): staging left by an interrupted
+ # run must not survive the next run. Dead-owner and over-an-hour-old
+ # staging is removed; a live owner's and a fresh unrecorded staging
+ # (concurrent install) and existing installs are left untouched.
+ $sweepIns=Join-Path $EvidenceRoot 'Sweep install'
+ $sweepVersions=Join-Path $sweepIns 'versions'
+ $deadProc=Start-Process -FilePath $env:ComSpec -ArgumentList '/c','exit' -PassThru -Wait -NoNewWindow
+ $planted=@{}
+ foreach ($spec in @(
+   @('deadOwner',('.veltris-stage-'+'b'*32),"$($deadProc.Id)"),
+   @('liveOwner',('.veltris-stage-'+'c'*32),"$PID"),
+   @('fresh',('.veltris-stage-'+'d'*8),$null),
+   @('old',('.veltris-stage-'+'e'*6),$null),
+   @('keep','keep-existing',$null))) {
+   $dir=Join-Path $sweepVersions $spec[1]
+   $null=[IO.Directory]::CreateDirectory($dir)
+   [IO.File]::WriteAllText((Join-Path $dir 'asset.zip'),'interrupted download',$utf8)
+   if ($spec[2]) { [IO.File]::WriteAllText((Join-Path $dir '.veltris-owner'),$spec[2],$utf8) }
+   $planted[$spec[0]]=$dir
+ }
+ [IO.File]::WriteAllText((Join-Path $planted.keep 'keep.txt'),'existing install',$utf8)
+ (Get-Item -LiteralPath $planted.old).LastWriteTimeUtc=[DateTime]::UtcNow.AddHours(-2)
+ $null=Trial 'sweep-recovery' $good $goodZip $sweepIns '' 'OK'
+ if (Test-Path -LiteralPath $planted.deadOwner) {throw 'Dead-owner staging survived the recovery sweep.'}
+ if (Test-Path -LiteralPath $planted.old) {throw 'Old staging survived the recovery sweep.'}
+ if (-not (Test-Path -LiteralPath $planted.liveOwner)) {throw 'Live-owner staging was removed by the sweep.'}
+ if (-not (Test-Path -LiteralPath $planted.fresh)) {throw 'Fresh unrecorded staging was removed by the sweep.'}
+ if ((Get-Content -LiteralPath (Join-Path $planted.keep 'keep.txt') -Raw) -cne 'existing install') {throw 'Existing install changed during the sweep.'}
+ Remove-Item -LiteralPath $planted.liveOwner,$planted.fresh -Recurse -Force
+ if (@(Get-ChildItem -LiteralPath $sweepVersions -Force | Where-Object { $_.Name -like '.veltris-stage-*' }).Count -ne 0) {throw 'Staging remained after the recovery sweep.'}
  $worker=Join-Path $cold.installPath 'runtime\worker.exe'
  [IO.File]::WriteAllText($worker,'corrupted fixture',$utf8)
  $null=Trial 'tainted-existing-version' $good '' $ins '' 'REUSE_VALIDATION'

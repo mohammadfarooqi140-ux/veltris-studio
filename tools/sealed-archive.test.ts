@@ -192,7 +192,12 @@ function sealedRoot(): string {
   // tar.exe Git Bash puts on PATH on Windows runners) parses an absolute
   // "D:\..." archive operand as a remote host ("Cannot connect to D").
   const archivePath = resolve(sealedArchive!);
-  const res = spawnSync("tar", ["-xf", basename(archivePath), "-C", root], {
+  // Windows ships a .zip, which GNU tar cannot read ("This does not look
+  // like a tar archive"); the bsdtar at System32\tar.exe reads both.
+  const tarExe = isWin
+    ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+    : "tar";
+  const res = spawnSync(tarExe, ["-xf", basename(archivePath), "-C", root], {
     cwd: dirname(archivePath), encoding: "utf8",
   });
   if (res.status !== 0) throw new Error("tar extract failed: " + (res.stderr || res.status));

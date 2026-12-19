@@ -37,7 +37,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const isWin = process.platform === "win32";
 
@@ -188,7 +188,13 @@ function sealedRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "veltris-sealed-archive-"));
   // bsdtar (Windows 10+ tar.exe, GNU tar on Linux) extracts both .zip and
   // .tar.gz; the archive is the exact distribution artifact, unmodified.
-  const res = spawnSync("tar", ["-xf", sealedArchive!, "-C", root], { encoding: "utf8" });
+  // Extract by basename from the archive's own directory: GNU tar (the
+  // tar.exe Git Bash puts on PATH on Windows runners) parses an absolute
+  // "D:\..." archive operand as a remote host ("Cannot connect to D").
+  const archivePath = resolve(sealedArchive!);
+  const res = spawnSync("tar", ["-xf", basename(archivePath), "-C", root], {
+    cwd: dirname(archivePath), encoding: "utf8",
+  });
   if (res.status !== 0) throw new Error("tar extract failed: " + (res.stderr || res.status));
   extractedRoot = root;
   return root;

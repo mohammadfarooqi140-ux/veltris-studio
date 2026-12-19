@@ -6,10 +6,10 @@ import { Engine } from '../../headless/engine.ts';
 // A new command must never inherit an earlier command's status by default.
 const reviewed = {
   probe: `add_modifier ai_apply ai_cancel ai_context ai_propose ai_review apply_boolean array_mesh assign_material
-    bake_modifiers batch bevel_edges cancel_job candidate_apply candidate_preview clear_animation
+    bake_modifiers batch bevel_edges cancel_job chamfer_edges candidate_apply candidate_preview clear_animation
     compute_plan compute_status compute_strategy craft_character craft_material craft_mechanism
-    craft_physics create_camera create_curve create_instance create_light create_material create_mesh
-    create_object create_primitive delete_material delete_mesh delete_object diagnose_mesh duplicate_object
+    craft_physics create_bolt create_camera create_curve create_extrusion create_gear create_instance create_light create_material create_mesh
+    create_nut create_object create_primitive delete_material delete_mesh delete_object diagnose_mesh duplicate_object
     edit_selection export_asset export_living_glb extrude_faces find_objects generate_preview import_obj
     inset_faces inspect_geometry inspect_views job_result job_status loop_cut mesh_page mirror_mesh
     model_compile model_rebuild modify_material move_vertices object_links open_project ping preview_transaction
@@ -17,9 +17,8 @@ const reviewed = {
     query_mesh query_object query_scene recover_project redo remove_modifier rename_scene render_delivery
     render_region repair_mesh result_page save_project sculpt_brush session_audit session_checkpoint
     session_create session_history session_list session_record session_refine session_restore session_resume
-    session_revalidate session_review session_status session_undo set_animation set_animation_clip
-    set_animation_key set_computation_mode set_generator set_modifier stats subdivide_surface submit_job
-    transaction transform_object transform_uv triangulate undo update_metadata update_object upsert_material
+    session_revalidate session_review session_status session_undo set_animation set_animation_clip set_animation_key set_computation_mode set_generator set_modifier stats subdivide_surface submit_job
+    shell_mesh transaction transform_object transform_uv triangulate undo update_metadata update_object upsert_material
     upsert_mesh validate_scene`.split(/\s+/),
   discovery: `capabilities describe version`.split(/\s+/),
   refusal: `load_profile worker_discover`.split(/\s+/),

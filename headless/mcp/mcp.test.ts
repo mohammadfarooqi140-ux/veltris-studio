@@ -352,12 +352,14 @@ test('cancellation suppresses the response; timeout is a tool error', async () =
 
 test('subprocess stdio: legacy create/save, malformed line, modern reopen, clean exit', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'veltris-mcp-e2e-'));
-  const command = [process.execPath, '--no-env-file', '--no-install', join(location, 'headless', 'mcp', 'main.ts'), '--workspace', dir];
+  // --full: this e2e exercises the full 101-tool surface directly;
+  // compact is the default surface (covered by mcp/compact-parity.test.ts).
+  const command = [process.execPath, '--no-env-file', '--no-install', join(location, 'headless', 'mcp', 'main.ts'), '--workspace', dir, '--full'];
   try {
     const legacy = McpStdioClient.connect(command, {cwd: location});
     const init = await legacy.initialize('2025-11-25');
     expect(init.protocolVersion).toBe('2025-11-25');
-    expect((await legacy.listTools()).length).toBe(84); // integrated: 8 core + 71 scene + 5 geometry
+    expect((await legacy.listTools()).length).toBe(101); // integrated: 8 core + 74 scene + 6 geometry + 8 semantic + 5 cad
     const created = await legacy.callTool('project.create', {name: 'e2e-probe', brief: 'End to end MCP probe.'});
     expect((created.structuredContent as JsonObject).revision).toBe(1);
     const saved = await legacy.request('tools/call', {
@@ -378,7 +380,7 @@ test('subprocess stdio: legacy create/save, malformed line, modern reopen, clean
     const modern = McpStdioClient.connect(command, {cwd: location});
     const discover = await modern.discover();
     expect(discover.supportedVersions).toContain(MODERN_PROTOCOL_VERSION);
-    expect((await modern.listTools(true)).length).toBe(84);
+    expect((await modern.listTools(true)).length).toBe(101);
     const opened = await modern.callTool('project.open', {name: 'E2E Probe'}, true);
     expect((opened.structuredContent as JsonObject).name).toBe('E2E Probe');
     const objects = await modern.callTool('project.list-objects', {}, true);

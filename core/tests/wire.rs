@@ -331,3 +331,95 @@ fn inline_textures_are_bounded_and_validated() {
     }
     assert_eq!(c.scene(), before);
 }
+
+#[test]
+fn alpha5_modelling_parameters_stay_editable_in_native_scene() {
+    let mut c = Client::new("alpha5");
+    c.ok(
+        "create_gear",
+        json!({"id":"gear","module":0.002,"teeth":18,"thickness":0.01,"bore_diameter":0.01}),
+    );
+    c.ok(
+        "create_bolt",
+        json!({"id":"bolt","diameter":0.008,"pitch":0.00125,"length":0.024,"position":[0.05,0,0]}),
+    );
+    c.ok(
+        "create_nut",
+        json!({"id":"nut","diameter":0.008,"pitch":0.00125,"position":[0.08,0,0]}),
+    );
+    c.ok(
+        "create_extrusion",
+        json!({"id":"plate","profile":[[0,0],[0.04,0],[0.04,0.04],[0,0.04]],
+               "holes":[[[0.015,0.015],[0.025,0.015],[0.025,0.025],[0.015,0.025]]],
+               "height":0.004,"position":[0,0,0.08]}),
+    );
+    for id in ["gear", "bolt", "nut", "plate"] {
+        let stats = c.ok("inspect_geometry", json!({"id":id}));
+        assert_eq!(stats["closed_oriented_manifold"], true, "{id}: {stats}");
+    }
+    // Generator parameters are stored, not baked.
+    let source = c.ok("query_mesh", json!({"id":"gear","source":true}));
+    assert_eq!(source["generator"]["op"], "create_gear");
+    assert_eq!(source["generator"]["args"]["teeth"], 18);
+    let before = c.ok("query_mesh", json!({"id":"gear"}));
+    c.ok(
+        "set_generator",
+        json!({"id":"gear","args":{"teeth":24}}),
+    );
+    let after = c.ok("query_mesh", json!({"id":"gear"}));
+    assert_ne!(before["vertices"], after["vertices"]);
+    let source = c.ok("query_mesh", json!({"id":"gear","source":true}));
+    assert_eq!(source["generator"]["args"]["teeth"], 24);
+    assert_eq!(source["generator"]["args"]["module"], 0.002);
+
+    // Rounded enclosure via the editable modifier stack.
+    c.ok(
+        "create_primitive",
+        json!({"id":"enclosure","primitive":"box","size":0.12,"position":[0.2,0.06,0]}),
+    );
+    c.ok(
+        "bevel_edges",
+        json!({"id":"enclosure","width":0.012,"segments":4,"profile":"round"}),
+    );
+    c.ok(
+        "shell_mesh",
+        json!({"id":"enclosure","thickness":0.003,"open_faces":[1]}),
+    );
+    let stats = c.ok("inspect_geometry", json!({"id":"enclosure"}));
+    assert_eq!(stats["closed_oriented_manifold"], true, "{stats}");
+    let source = c.ok("query_mesh", json!({"id":"enclosure","source":true}));
+    let ops: Vec<&str> = source["modifiers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["op"].as_str().unwrap())
+        .collect();
+    assert_eq!(ops, ["bevel_edges", "shell_mesh"]);
+    assert_eq!(source["modifiers"][0]["args"]["width"], 0.012);
+    assert_eq!(source["modifiers"][1]["args"]["thickness"], 0.003);
+    // Editing a stack entry replays the whole chain.
+    c.ok(
+        "set_modifier",
+        json!({"id":"enclosure","index":0,
+               "args":{"width":0.006,"segments":4,"profile":"round"}}),
+    );
+    let stats = c.ok("inspect_geometry", json!({"id":"enclosure"}));
+    assert_eq!(stats["closed_oriented_manifold"], true, "{stats}");
+
+    // Save and reopen: parameters survive the native file round trip.
+    let p = json!({"path":"alpha5.veltris"});
+    c.ok("save_project", p.clone());
+    c.ok("open_project", p);
+    let source = c.ok("query_mesh", json!({"id":"gear","source":true}));
+    assert_eq!(source["generator"]["args"]["teeth"], 24);
+    let source = c.ok("query_mesh", json!({"id":"enclosure","source":true}));
+    assert_eq!(source["modifiers"][0]["args"]["width"], 0.006);
+    let stats = c.ok("inspect_geometry", json!({"id":"bolt"}));
+    assert_eq!(stats["closed_oriented_manifold"], true, "{stats}");
+    // Malformed modelling calls fail without touching the scene.
+    let scene = c.scene();
+    c.fail("create_gear", json!({"id":"bad","teeth":2}));
+    c.fail("shell_mesh", json!({"id":"enclosure","thickness":1}));
+    c.fail("chamfer_edges", json!({"id":"enclosure","width":0.01,"segments":3}));
+    assert_eq!(c.scene(), scene);
+}

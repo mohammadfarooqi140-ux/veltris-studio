@@ -11,6 +11,8 @@ pub const EDITS: &[&str] = &[
     "extrude_faces",
     "inset_faces",
     "bevel_edges",
+    "chamfer_edges",
+    "shell_mesh",
     "subdivide_surface",
     "mirror_mesh",
     "array_mesh",
@@ -23,7 +25,15 @@ pub const EDITS: &[&str] = &[
     "triangulate",
     "apply_boolean",
 ];
-pub const CREATE: &[&str] = &["create_mesh", "create_primitive", "create_curve"];
+pub const CREATE: &[&str] = &[
+    "create_mesh",
+    "create_primitive",
+    "create_curve",
+    "create_extrusion",
+    "create_gear",
+    "create_bolt",
+    "create_nut",
+];
 const MAX_STACK: usize = 32;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -64,13 +74,23 @@ pub fn shape_fields(op: &str) -> Result<&'static str> {
         "create_mesh" => Ok("vertices faces mesh positions indices"),
         "create_primitive" => Ok("primitive size radius height segments rings minor_radius"),
         "create_curve" => Ok("points radius samples segments"),
+        "create_extrusion" => Ok("profile holes height depth base_y top_scale twist_deg steps"),
+        "create_gear" => Ok(
+            "module teeth thickness bore_diameter pressure_angle_deg backlash helix_angle_deg",
+        ),
+        "create_bolt" => Ok(
+            "diameter pitch length thread_length head_height across_flats segments handedness",
+        ),
+        "create_nut" => Ok("diameter pitch height across_flats clearance segments handedness"),
         "loop_cut" => Ok("edge"),
         "extrude_faces" => Ok("faces distance offset"),
-        "inset_faces" => Ok("faces factor"),
-        "bevel_edges" => Ok("width"),
-        "subdivide_surface" => Ok("levels method"),
+        "inset_faces" => Ok("faces factor distance depth"),
+        "bevel_edges" => Ok("width segments profile edges angle_deg"),
+        "chamfer_edges" => Ok("width edges angle_deg"),
+        "shell_mesh" => Ok("thickness direction open_faces"),
+        "subdivide_surface" => Ok("levels method crease_edges"),
         "mirror_mesh" => Ok("axis offset duplicate"),
-        "array_mesh" => Ok("count offset"),
+        "array_mesh" => Ok("mode count offset count2 offset2 axis center angle radius"),
         "move_vertices" => Ok("vertices offset"),
         "sculpt_brush" => Ok("brush center radius strength delta normal mask weights symmetry"),
         "edit_selection" => Ok("vertices edges faces grow pivot scale rotation offset"),
@@ -228,7 +248,7 @@ impl MeshAsset {
         )?;
         if let Some(g) = &self.generator {
             valid(
-                g.op == "create_primitive" || g.op == "create_curve",
+                CREATE.contains(&g.op.as_str()) && g.op != "create_mesh",
                 "invalid generator",
             )?;
             keys(&g.args, shape_fields(&g.op)?)?;

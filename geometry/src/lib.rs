@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 mod edit;
+mod generate05;
+mod model05;
 mod sculpt;
 mod uv;
 pub use uv::uv_edit;
@@ -166,6 +168,10 @@ pub fn execute(op: &str, p: &Value, mesh: Option<&Mesh>) -> R<(Option<Mesh>, Val
         "create_mesh" => parse_mesh(p.get("mesh").unwrap_or(p))?,
         "create_primitive" => primitives::create(p)?,
         "create_curve" => primitives::tube(p)?,
+        "create_extrusion" => generate05::create_extrusion(p)?,
+        "create_gear" => generate05::create_gear(p)?,
+        "create_bolt" => generate05::create_bolt(p)?,
+        "create_nut" => generate05::create_nut(p)?,
         _ => {
             let m = mesh.ok_or("mesh required")?;
             validate(m)?;
@@ -173,13 +179,15 @@ pub fn execute(op: &str, p: &Value, mesh: Option<&Mesh>) -> R<(Option<Mesh>, Val
                 "inspect_geometry" => return Ok((None, inspect(m)?)),
                 "generate_preview" => return Ok((None, refine::preview(m, p)?)),
                 "extrude_faces" => edit::extrude(m, p)?,
-                "inset_faces" => edit::inset(m, p)?,
-                "bevel_edges" => solids::bevel(m, p)?,
+                "inset_faces" => model05::inset(m, p)?,
+                "bevel_edges" => model05::bevel(m, p, false)?,
+                "chamfer_edges" => model05::bevel(m, p, true)?,
+                "shell_mesh" => model05::shell(m, p)?,
                 "apply_boolean" => solids::boolean(m, &parse_mesh(&p["cutter"])?, p)?,
                 "loop_cut" => edit::loop_cut(m, p)?,
                 "subdivide_surface" => refine::subdivide(m, p)?,
                 "mirror_mesh" => edit::mirror(m, p)?,
-                "array_mesh" => edit::array(m, p)?,
+                "array_mesh" => model05::array(m, p)?,
                 "move_vertices" => edit::translate(m, p)?,
                 "sculpt_brush" => sculpt::stroke(m, p)?,
                 "edit_selection" => sculpt::transform(m, p)?,

@@ -14,16 +14,25 @@ import {Engine, location} from '../engine';
 import {createVeltrisMcpServer, ensureNativeWorker, serveStdio, VELTRIS_SERVER_INFO, Workspace} from './index';
 import type {McpToolDefinition} from './types';
 
-const usage = 'Usage: veltris mcp [--workspace <directory>]\n' +
+const usage = 'Usage: veltris mcp [--workspace <directory>] [--compact | --full]\n' +
   'Runs the Veltris Studio MCP server over stdio. The workspace (default: current directory)\n' +
-  'holds projects/, exports/ and session journals; tools cannot access anything outside it.';
+  'holds projects/, exports/ and session journals; tools cannot access anything outside it.\n' +
+  'Compact 4-tool interface (discover/call/batch/scene over the full registry) is the\n' +
+  'default; --full advertises every tool directly (alpha.3-compatible surface).';
 
-export function parseMcpArgs(argv: string[]): {workspace?: string; help?: boolean; version?: boolean} {
-  const out: {workspace?: string; help?: boolean; version?: boolean} = {};
+export function parseMcpArgs(argv: string[]): {workspace?: string; help?: boolean; version?: boolean; compact?: boolean} {
+  const out: {workspace?: string; help?: boolean; version?: boolean; compact?: boolean} = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === '--help' || arg === '-h') out.help = true;
     else if (arg === '--version') out.version = true;
+    else if (arg === '--compact' || arg === '--full') {
+      const value = arg === '--compact';
+      if (out.compact !== undefined && out.compact !== value) {
+        throw new Error('--compact and --full are mutually exclusive.');
+      }
+      out.compact = value;
+    }
     else if (arg === '--workspace') {
       const value = argv[++i];
       if (!value || value.startsWith('--')) throw new Error('--workspace requires a directory argument.');
@@ -52,6 +61,8 @@ export interface RunMcpServerOptions {
    * geometry tools in mcp/server.ts). Called once, before serving.
    */
   createExtraTools?: (engine: Engine, workspace: Workspace) => McpToolDefinition[];
+  /** Wrap the full tool list before registration (compact mode). */
+  wrapTools?: (tools: McpToolDefinition[]) => McpToolDefinition[];
   instructions?: string;
 }
 
@@ -76,24 +87,31 @@ export async function runMcpServer(options: RunMcpServerOptions): Promise<void> 
       workspaceRoot: workspace.root,
       engine,
       extraTools: options.createExtraTools?.(engine, workspace),
+      wrapTools: options.wrapTools,
       instructions: options.instructions,
     });
   } catch (error) {
     await engine.closeAndWait();
     throw error;
   }
-  // Fail fast on a broken install instead of advertising tools that cannot run.
-  let version: {release?: unknown};
-  try {
-    version = await app.gateway.run('version') as {release?: unknown};
-  } catch (error) {
-    await app.close();
-    await engine.closeAndWait();
-    throw error;
-  }
+  // Serve immediately: initialize/tools/list must not wait on spawning the
+  // native worker. The version check runs concurrently and logs; a broken
+  // worker still surfaces as an error on the first tool call that needs it
+  // (ensureNativeWorker above already proved a worker file exists).
+  // Trade-off: a broken install fails at first call, not at startup.
   process.stderr.write(
-    `[veltris-mcp] Veltris Studio ${String(version.release ?? VELTRIS_SERVER_INFO.version)} MCP server ready ` +
+    `[veltris-mcp] Veltris Studio ${VELTRIS_SERVER_INFO.version} MCP server ready ` +
     `(${app.tools.size} tools, workspace restricted).\n`);
+  void app.gateway.run('version')
+    .then((version) => {
+      const release = (version as {release?: unknown}).release;
+      if (release) process.stderr.write(`[veltris-mcp] native worker release ${String(release)}.\n`);
+    })
+    .catch((error) => {
+      process.stderr.write(
+        `[veltris-mcp] warning: native worker version check failed: ` +
+        `${error instanceof Error ? error.message : String(error)}\n`);
+    });
   const onSignal = (signal: NodeJS.Signals) => {
     process.stderr.write(`[veltris-mcp] ${signal} received; shutting down.\n`);
     app.server.close();
@@ -126,7 +144,7 @@ if (import.meta.main) {
       // Dynamic import avoids a static cycle (mcp/server.ts imports the
       // runner above).
       const integrated = await import('../../mcp/server');
-      await integrated.runMcpServer({workspaceArg: args.workspace, bundledDirs: [location]});
+      await integrated.runMcpServer({workspaceArg: args.workspace, bundledDirs: [location], compact: args.compact});
     }
   } catch (error) {
     process.stderr.write(`[veltris-mcp] error: ${error instanceof Error ? error.message : String(error)}\n`);

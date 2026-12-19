@@ -53,16 +53,13 @@ symlink/shortcut pointing at the current `installPath` and reference that
 stable path in the client config.
 Veltris never edits these config files for you; paste the snippet yourself.
 (A future `veltris mcp-config` printer is designed but not in this build.)
-The server advertises **84 tools** (core project lifecycle, scene editing,
-and geometry diagnose/repair/optimise/LOD/collision — see
+The server advertises **101 tools** (core project lifecycle, scene editing,
+geometry diagnose/repair/optimise/LOD/collision/boolean, semantic and
+cad.* print interchange — see
 [mcp.md](mcp.md)); `tools/list` paginates at 50, so clients must follow
 `nextCursor`. Builds without the `mcp/` module (alpha.2 and earlier)
 answer `veltris mcp` with a structured `mcp_not_in_build` error instead of
-starting a server. Verified with a genuine Codex MCP session against
-the installed Windows alpha.3 build (all 84 tools discovered;
-create/resize/inspect/save/render workflow). The Claude Code and Cursor
-snippets below are format-checked only; no live session with those
-clients has been run yet.
+starting a server.
 
 ## Codex
 

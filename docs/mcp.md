@@ -18,26 +18,29 @@ hash-verified, never overwriting a differing file. Client setup snippets
 launcher path for those snippets are in [mcp-clients.md](mcp-clients.md);
 protocol, security model and the tool-registration contract are in
 [mcp-architecture.md](mcp-architecture.md); geometry processing is in
-[geometry-processing.md](geometry-processing.md).
+[geometry-processing.md](geometry-processing.md); semantic geometry is in
+[semantic-geometry.md](semantic-geometry.md).
 
-## Tool count: 84
+## Tool count: 101
 
 | Layer | Tools | What |
 | --- | ---: | --- |
 | Core (`headless/mcp/`) | 8 | Engine capabilities, project lifecycle, resources |
-| Scene (`mcp/scene-tools.ts`) | 71 | Scene editing over the native engine |
-| Geometry (`mcp/geometry-tools.ts`) | 5 | Diagnose, repair, optimise, LOD, collision |
-| **Total advertised** | **84** | `tools/list` paginates (page size 50) — follow `nextCursor` |
+| Scene (`mcp/scene-tools.ts`) | 74 | Scene editing over the native engine |
+| Geometry (`mcp/geometry-tools.ts`) | 6 | Diagnose, repair, optimise, LOD, collision, boolean |
+| Semantic (`mcp/semantic-tools.ts`) | 8 | Select, align, snap, constraints, thickness, clearance, hole fill, UV |
+| CAD (`cad09/cad-tools.ts`) | 5 | Printability, STL/3MF/STEP/SVG interchange, orientation |
+| **Total advertised** | **101** | `tools/list` paginates (page size 50) — follow `nextCursor` |
 
-The scene registry holds 77 tools for direct library use; six are not
+The scene registry holds 80 tools for direct library use; six are not
 advertised over MCP because they exactly duplicate a core tool or the
 protocol itself, and two names for one operation desynchronise the project
 state the server reports: `list_tools` → `tools/list`, `scene_create` →
 `project.create`, `scene_save` → `project.save`, `scene_validate` →
 `project.validate`, `scene_stats` → `project.inspect`, `render_stats` →
-`project.inspect`. 8 + (77 − 6) + 5 = 84. There are no duplicate names.
+`project.inspect`. 8 + (80 − 6) + 6 + 8 + 5 = 101. There are no duplicate names.
 
-All three layers share **one Engine and one scene** in one process: a
+All four layers share **one Engine and one scene** in one process: a
 session started with `project.create` is the session `create_box` edits,
 and `project.save` saves exactly that scene. Scene edits are pinned to the
 live revision on every call.
@@ -59,7 +62,7 @@ live revision on every call.
 5. `export_glb` / `export_exchange` for delivery; `validate_glb` and a
    fresh-process `project.open` to verify.
 6. `geometry.diagnose` → `geometry.repair` → `geometry.optimise` /
-   `geometry.lod` / `geometry.collision` for broken or delivery meshes
+   `geometry.lod` / `geometry.collision` / `geometry.boolean` for broken or delivery meshes
    (inline, saved project, or workspace GLB). Outputs are new files under
    `exports/geometry/` with SHA-256 receipts; whole-scene repair writes a
    new project file that `project.open` can reopen.
@@ -68,6 +71,57 @@ Units at the boundary: metres, degrees for rotation, `#RRGGBB` sRGB
 colours. Results use workspace-relative paths and hashes, never absolute
 host paths. Tool errors return `isError: true` with
 `{"error": {"code", "message"}}` so the calling model can correct itself.
+
+## Compact mode (the default, alpha.5 RC)
+
+The compact 4-tool interface is the default surface: the same 101 tools
+behind `veltris.discover/call/batch/scene`. `--full` advertises all 101
+tools directly, unchanged (a superset of the alpha.3 84-tool surface;
+the only schema change is the additive optional `max_faces` on
+`geometry.collision`).
+
+```sh
+bun --no-env-file run mcp -- --workspace <dir>          # compact (default)
+bun --no-env-file run mcp -- --workspace <dir> --full   # all 101 tools
+veltris mcp --workspace <dir> [--compact | --full]      # portable
+# programmatic: createIntegratedMcpServer({workspaceRoot}) is compact;
+# pass compact: false for the full registry. VELTRIS_MCP_COMPACT=0 also
+# selects full on the source route.
+```
+
+| Tool | What |
+| --- | --- |
+| `veltris.discover` | Lazy discovery: no args = categories with counts; `{category}` = its tools (name, read-only, batchable, one-line description); `{tool}` = full schema; `{query}` = search |
+| `veltris.call` | Dispatch one underlying tool: `{tool, args}`. Results truncate long arrays/strings (marked, with totals) unless `full: true`; render image blocks pass through |
+| `veltris.batch` | Transactional batch of `{tool, args}` ops (max 64): all pre-validated, then all commit or all roll back |
+| `veltris.scene` | Compact summary (revision, counts by kind, `[id, kind, parent]` tuples); `{since: <token>}` returns only the added/removed/changed diff |
+
+Measured initial schema (initialize result + all `tools/list` pages,
+compact JSON, exact tiktoken counts, alpha.5 RC): compact **2,058 bytes
+= 485 o200k tokens** (481 cl100k; 515 by the bytes/4 estimate) vs full
+111,760 bytes = 26,573 o200k — a 98.2% reduction. Discovery round-trips
+(`veltris.discover` category/tool) add tokens the initial-schema number
+excludes. Reproduce with `bun --no-env-file run bench:mcp-compact`
+(also reports startup and dispatch overhead).
+
+Batch rules, honestly: ops are pre-validated (existence, argument
+schema, eligibility) before anything runs, so a malformed batch changes
+nothing. File-writing and session-lifecycle ops (`project.create/open/save`,
+renders, exports, `geometry.repair/optimise/lod/collision/boolean`, `semantic.fill_holes/uv` with `output_name`, undo/redo/
+checkpoint/rollback, `cad.export/drawing`, `cad.import/orient` with `output_name`) cannot roll back and are rejected from batches —
+run them via `veltris.call`. Scene mutations execute sequentially
+(dependent ops see earlier ops); on failure the batch restores a
+pre-batch checkpoint (falling back to one `scene_undo` per committed
+mutating op), so rollback lands as a new revision with history kept —
+the checkpoint itself also appears in scene history. `dry_run: true`
+previews each mutating op against the current scene without committing;
+dependent dry-run ops (e.g. transforming an object the same batch would
+create) preview against pre-batch state and may fail validation.
+
+Errors are structured for self-correction:
+`{ok: false, error: {code, message, recovery: {action, hint, retryable}}}`
+with `isError: true`. Scene diff tokens are process-local (last 8
+snapshots); an unknown or expired token returns a labelled full summary.
 
 ## Resources
 
@@ -112,7 +166,10 @@ for every tool is its `tools/list` entry.
 | `create_torus` | write | `id`*, `name`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run`, `size`, `radius`, `height`, `minor_radius`, `segments`, `rings` | [geometry] Create an editable parametric torus with a stable id. Dimensions stay editable via resize_primitive. |
 | `create_group` | write | `id`*, `name`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Create an empty group (assembly node) with stable id. |
 | `create_custom_mesh` | write | `id`*, `name`, `vertices`*, `faces`*, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Create a mesh from explicit vertices + polygon faces (validated here first). |
-| `create_extrusion` | write | `id`*, `name`, `profile`*, `height`*, `base_y`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Extrude a 2D [x,z] profile polygon vertically (brackets, plates, footprints). Fan caps: profile should be star-shaped w.r.t. first point. |
+| `create_extrusion` | write | `id`*, `name`, `profile`*, `holes`, `height`*, `base_y`, `top_scale`, `twist_deg`, `steps`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Extrude a 2D [x,z] profile vertically; ear-clipped caps, concave profiles and holes supported, parameters editable via set_generator. |
+| `create_gear` | write | `id`*, `name`, `module`, `teeth`, `thickness`, `bore_diameter`, `pressure_angle_deg`, `backlash`, `helix_angle_deg`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Parametric involute gear, axis Y; parameters editable via set_generator. |
+| `create_bolt` | write | `id`*, `name`, `diameter`, `pitch`, `length`, `thread_length`, `head_height`, `across_flats`, `segments`, `handedness`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Hex-head bolt with helical thread, axis Y; parameters editable via set_generator. |
+| `create_nut` | write | `id`*, `name`, `diameter`, `pitch`, `height`, `across_flats`, `clearance`, `segments`, `handedness`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Hex nut with helical internal thread, axis Y; parameters editable via set_generator. |
 | `create_revolution` | write | `id`*, `name`, `profile`*, `segments`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Revolve a [radius,y] profile around Y (bolts, knobs, vases, lamp shades). Radius 0 = pole; open unless profile closes. |
 | `create_tube` | write | `id`*, `name`, `points`*, `radius`, `segments`, `parent_id`, `position`, `rotation_deg`, `scale`, `material_id`, `visible`, `dry_run` | [geometry] Swept capped tube along a 3D path (native create_curve): rails, handles, cables. |
 | `resize_primitive` | write | `id`*, `dimensions`*, `dry_run` | [geometry] Change a parametric primitive's generator dimensions in place (id, material, transform preserved). |
@@ -132,7 +189,7 @@ for every tool is its `tools/list` entry.
 | `array_radial` | write | `id`*, `count`*, `radius`*, `center`, `prefix`, `start_deg`, `dry_run` | [manipulate] Radial array of instances around a centre on the XZ plane, each rotated to face outward. Ids <prefix>-1..n-1. |
 | `mirror_object` | write | `id`*, `new_id`*, `axis`*, `offset`, `dry_run` | [manipulate] Mirror-copy an object's geometry across a local axis plane (native mirror_mesh duplicate). New object keeps source transform/material. |
 | `boolean_box` | write | `id`*, `operation`*, `center`*, `size`*, `dry_run` | [manipulate] Native box CSG: union/intersection/difference of an object with an axis-aligned box cutter in the object's LOCAL space. Not arbitrary mesh CSG. |
-| `mesh_edit` | write | `id`*, `operator`*, `args`, `dry_run` | [manipulate] Native mesh operators on one object: extrude_faces, inset_faces, bevel_edges, subdivide_surface, triangulate, repair_mesh, bake_modifiers. Pass operator args through. |
+| `mesh_edit` | write | `id`*, `operator`*, `args`, `dry_run` | [manipulate] Native mesh operators in the editable modifier stack: extrude_faces, inset_faces, bevel_edges, chamfer_edges, shell_mesh, subdivide_surface, array_mesh, triangulate, repair_mesh, bake_modifiers. Pass operator args through. |
 | `material_create` | write | `id`*, `name`, `color`*, `roughness`, `metallic`, `alpha`, `emissive`, `emissive_strength`, `dry_run` | [material] Create a PBR material from an sRGB hex colour. |
 | `material_update` | write | `id`*, `name`, `color`, `roughness`, `metallic`, `alpha`, `emissive`, `emissive_strength`, `dry_run` | [material] Update a material in place — every object using it changes. Use material_assign with a fresh material to change one object only. |
 | `material_assign` | write | `id`*, `material_id`*, `dry_run` | [material] Assign a material to one object (material_id null clears). |
@@ -167,6 +224,7 @@ for every tool is its `tools/list` entry.
 | `geometry.optimise` | write | `mesh`, `project`, `mesh_id`, `object_id`, `glb`, `output_name`*, `preset`, `target_ratio`, `target_triangles`, `max_error`, `lossless_only`, `allow_broken` | Optimise one mesh for delivery: lossless vertex optimisation, then QEM simplification to a preset (max-fidelity, balanced, game-ready, mobile, web) and/or explicit target_ratio / target_triangles / max_error. Material boundaries and UV seams are preserved as features. Writes exports/geometry/<output_name>-optimised.glb plus a JSON report with measured counts and error. Broken meshes are rejected (error broken_mesh): run geometry.diagnose / geometry.repair first, or pass allow_broken:true to accept garbage-in output loudly. GLB node transforms and project object transforms are baked. |
 | `geometry.lod` | write | `mesh`, `project`, `mesh_id`, `object_id`, `glb`, `output_name`*, `preset`, `ratios`, `allow_broken` | Generate LOD0-LOD3 for one mesh from a preset (or custom ratios). Each level is simplified from LOD0, with sampled deviation and a suggested switch distance. Writes one GLB with <name>_LOD0..3 nodes (Godot/Unreal LOD naming) plus a JSON report. Broken meshes are rejected (error broken_mesh) unless allow_broken:true; GLB/project transforms are baked. |
 | `geometry.collision` | write | `mesh`, `project`, `mesh_id`, `object_id`, `glb`, `output_name`*, `kind`, `usage`, `convention`, `max_parts`, `concavity`, `allow_broken` | Generate collision proxies for one mesh: aabb, obb, sphere, capsule, convex hull, or approximate convex decomposition (auto-picked from usage: static/dynamic/character/trigger, reasoning included). Every shape reports volume and worst vertex outside the proxy. Writes a GLB of proxy meshes with engine naming (Godot -convcolonly/-colonly by default, Unreal UCX_/UBX_/USP_/UCP_ on request) plus a JSON report. Generate per prop, not per merged scene. Broken meshes are rejected (error broken_mesh) unless allow_broken:true; GLB/project transforms are baked. |
+| `geometry.boolean` | write | `a_mesh`/`a_project`/`a_glb`, `b_mesh`/`b_project`/`b_glb` (one source per operand, `a_mesh_id`/`a_object_id` selectors), `operation`*, `output_name`*, `epsilon_scale` | General triangle-mesh boolean (union/intersection/difference) of two closed watertight solids — concave meshes, faceted spheres/cylinders, coplanar contact — beyond the axis-aligned `boolean_box`. Open/non-manifold/inverted operands are rejected with a structured error. Writes exports/geometry/<output_name>-boolean.glb (skipped when the result is empty) plus a JSON report with volumes, intersecting-pair count and result watertight validation. UVs/normals/materials are not carried through. |
 
 ## Honest limits
 

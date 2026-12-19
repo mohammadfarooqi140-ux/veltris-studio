@@ -7,7 +7,7 @@ This index is for going deeper.
 
 | Guide | Covers |
 | --- | --- |
-| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 + Ubuntu 24.04 x64 route; [v0.1.0-alpha.3 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) |
+| [Portable quick start](portable-quick-start.md) | One-prompt Windows x64 + Ubuntu 24.04 x64 route; [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) |
 | [Portable build](portable-build.md) | How the portable package is built and verified |
 | [Setup](setup.md) | Toolchains, install modes, offline/cached builds, validation, removal |
 | [Agent guide](../AGENTS.md) | Operator rules a coding agent follows in this repository |
@@ -16,9 +16,13 @@ This index is for going deeper.
 | [CLI reference](cli.md) | Invocation, discovery, safe editing, output and failure rules |
 | [TypeScript API](api.md) | Engine class, wire format, procedural rebuilds, export choices |
 | [Troubleshooting](troubleshooting.md) | Installation, request, recovery and export problems |
-| [MCP server](mcp.md) | Alpha.3: 84 tools over stdio for AI coding agents |
+| [MCP server](mcp.md) | Unreleased alpha.5 candidate: compact 4-tool surface by default over 101 tools; `--full` advertises all 101 directly |
 | [MCP clients](mcp-clients.md) | Codex / Claude Code / Cursor configuration snippets |
-| [Geometry processing](geometry-processing.md) | Alpha.3 (developed as alpha.4): diagnose, repair, optimise, LOD, collision |
+| [Modelling operations](modelling.md) | Unreleased alpha.5 work: bevel/chamfer, inset, shell, creased subdivision, arrays, extrusion with holes, gear/bolt/nut generators |
+| [Geometry processing](geometry-processing.md) | Alpha.4 geometry work in the unreleased alpha.5 candidate: diagnose, repair, optimise, LOD, collision |
+| [Semantic geometry](semantic-geometry.md) | Alpha.5: semantic selection, constraints, snapping, thickness/clearance, hole reconstruction, projection UVs |
+| [Mesh booleans](../meshboolean/README.md) | Alpha.5: general union/intersection/difference for closed watertight meshes (`geometry.boolean`) |
+| [Efficiency](../efficiency/README.md) | Alpha.6: light discovery startup, geometry cache/instancing, modular pack, WASM/browser prototypes |
 | [Compatibility](compatibility.md) | Verified editor scope (Godot 4.8) and format-only surfaces |
 
 ## See what it makes

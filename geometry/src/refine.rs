@@ -1,5 +1,9 @@
 use super::*;
-fn step(m: &Mesh, smooth: bool) -> R<Mesh> {
+/// One Catmull-Clark (or linear) step. Sharp `creases` get midpoint edge
+/// points and boundary-style vertex rules, and propagate to the two half
+/// edges so a crease survives every level. Returns the refined mesh and
+/// the propagated crease set.
+fn step(m: &Mesh, smooth: bool, creases: &BTreeSet<Edge>) -> R<(Mesh, BTreeSet<Edge>)> {
     let corners = m.faces.iter().map(Vec::len).sum::<usize>();
     budget(m.vertices.len() + m.faces.len(), corners, corners * 4)?;
     let edges = topology::edges(m);
@@ -13,6 +17,11 @@ fn step(m: &Mesh, smooth: bool) -> R<Mesh> {
     let mut sum_f = vec![[0.; 3]; first_center];
     let mut sum_e = vec![[0.; 3]; first_center];
     let mut rim = vec![Vec::new(); first_center];
+    let mut crease_neighbours = vec![Vec::new(); first_center];
+    for &(a, b) in creases {
+        crease_neighbours[a].push(b);
+        crease_neighbours[b].push(a);
+    }
     let mut degree = vec![0; first_center];
     for f in &m.faces {
         let middle = center(m, f);
@@ -35,7 +44,9 @@ fn step(m: &Mesh, smooth: bool) -> R<Mesh> {
             2 if adjacent[0].1 != adjacent[1].1 => {
                 let c = vertices[first_center + adjacent[0].0];
                 let d = vertices[first_center + adjacent[1].0];
-                if smooth {
+                if creases.contains(&e) {
+                    mid
+                } else if smooth {
                     mul(add(pair, add(c, d)), 0.25)
                 } else {
                     mid
@@ -54,10 +65,12 @@ fn step(m: &Mesh, smooth: bool) -> R<Mesh> {
         for i in 0..first_center {
             let p = m.vertices[i];
             let n = degree[i] as f64;
-            vertices[i] = match rim[i].as_slice() {
-                &[a, b] => add(mul(p, 0.75), mul(add(m.vertices[a], m.vertices[b]), 0.125)),
-                &[] if degree[i] == 0 => p,
-                &[] if degree[i] >= 3 => add(
+            vertices[i] = match (rim[i].as_slice(), crease_neighbours[i].as_slice()) {
+                (&[a, b], _) => add(mul(p, 0.75), mul(add(m.vertices[a], m.vertices[b]), 0.125)),
+                (&[], &[a, b]) => add(mul(p, 0.75), mul(add(m.vertices[a], m.vertices[b]), 0.125)),
+                (&[], c) if c.len() >= 3 => p,
+                (&[], _) if degree[i] == 0 => p,
+                (&[], _) if degree[i] >= 3 => add(
                     mul(p, (n - 3.) / n),
                     mul(add(sum_f[i], mul(sum_e[i], 2.)), 1. / (n * n)),
                 ),
@@ -80,7 +93,13 @@ fn step(m: &Mesh, smooth: bool) -> R<Mesh> {
     }
     let out = Mesh { vertices, faces };
     validate(&out)?;
-    Ok(out)
+    let mut next_creases = BTreeSet::new();
+    for &e in creases {
+        let mid = edge_points[&e];
+        next_creases.insert(key((e.0, mid)));
+        next_creases.insert(key((mid, e.1)));
+    }
+    Ok((out, next_creases))
 }
 pub(crate) fn subdivide(m: &Mesh, p: &Value) -> R<Mesh> {
     let levels = count(p, "levels", 1, 1, 6)?;
@@ -89,9 +108,37 @@ pub(crate) fn subdivide(m: &Mesh, p: &Value) -> R<Mesh> {
         "catmull_clark" => true,
         _ => return Err("unknown subdivision method".into()),
     };
-    let mut curr = step(m, smooth)?;
+    let mut creases = BTreeSet::new();
+    if let Some(v) = p.get("crease_edges") {
+        let arr = v
+            .as_array()
+            .filter(|a| !a.is_empty() && a.len() <= 100_000)
+            .ok_or("crease_edges: expected non-empty [[a,b],...] array")?;
+        let existing = topology::edges(m);
+        for e in arr {
+            let pair = e
+                .as_array()
+                .filter(|a| a.len() == 2)
+                .ok_or("crease_edges: each edge must be [a,b]")?;
+            let mut idx = [0usize; 2];
+            for (i, x) in pair.iter().enumerate() {
+                idx[i] = x
+                    .as_u64()
+                    .filter(|&v| (v as usize) < m.vertices.len())
+                    .ok_or("crease_edges: vertex index out of range")?
+                    as usize;
+            }
+            let k = key((idx[0], idx[1]));
+            if idx[0] == idx[1] || !existing.contains_key(&k) || !creases.insert(k) {
+                return Err("crease_edges: degenerate, unknown or duplicate edge".into());
+            }
+        }
+    }
+    let (mut curr, mut creases) = step(m, smooth, &creases)?;
     for _ in 1..levels {
-        curr = step(&curr, smooth)?
+        let (next, next_creases) = step(&curr, smooth, &creases)?;
+        curr = next;
+        creases = next_creases;
     }
     Ok(curr)
 }

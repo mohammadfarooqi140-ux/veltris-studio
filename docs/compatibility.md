@@ -76,16 +76,15 @@ Import into Veltris is deliberately narrow: static GLB only (not plain
 counts, and OBJ as geometry only (UVs, normals, materials and groups
 are discarded).
 
-Textured GLB **base-colour** import is included in alpha.3 (it was not
-in the alpha.2 packages, which were built earlier) and was
+Textured GLB **base-colour** import is implemented on `main` (it is not
+in the published alpha.2 packages, which were built earlier) and was
 verified on 18 December 2026 against a **constructed Tripo-shaped
 fixture** — two single-primitive meshes with hierarchy and transforms,
 embedded PNG and JPEG base-colour textures, double-sided and emissive
 materials — including byte-identical texture round-trip through export
-and re-import, and a Godot headless check of the exported file. **Support for a
-genuine Tripo export is partial and has not been tested yet**, so
-"Tripo verified" is not claimed; run a real Tripo GLB before quoting
-it as working.
+and re-import, and a Godot headless check of the exported file. **A
+genuine Tripo export has not been tested yet**, so "Tripo verified" is
+not claimed; run a real Tripo GLB before quoting it as working.
 
 What import accepts and rejects today:
 
@@ -108,18 +107,18 @@ What import accepts and rejects today:
   importer; an untextured, unanimated Tripo OBJ imports as grey
   geometry only.
 
-## Alpha.3 matrix (consolidated release; geometry developed as alpha.4)
+## Alpha.5 — DRAFT matrix (unreleased candidate, local evidence only)
 
-Alpha.3 ships the MCP server and the geometry tools together (no
-separate alpha.4 release). Nothing below upgrades an editor claim;
-editor rows stay exactly as verified above until a genuine editor test
-runs on the alpha.3 build.
+Draft for the unreleased alpha.5 candidate (compact-default MCP server +
+alpha.4 geometry tools included). Nothing below upgrades a published claim; editor rows
+stay exactly as verified above until a genuine editor test runs on the
+candidate build.
 
 | Surface | Status | Evidence / limit |
 | --- | --- | --- |
 | MCP stdio, legacy `2025-11-25` (+ `2025-06-18`, `2025-03-26`, `2024-11-05`) | VERIFIED locally | Genuine client-handshake protocol tests (`headless/mcp/mcp.test.ts`), QA harness, full workflow E2E over stdio |
 | MCP stdio, modern `2026-07-28` (stateless, `server/discover`) | VERIFIED locally | Same protocol tests, modern-era cases; no third-party modern client tested yet |
-| Codex (genuine installed CLI, Windows) | VERIFIED for exercised subset | Live discovery of 84 tools, 7 real MCP calls, authored objects, one isolated edit, saved project, native preview (installed Windows alpha.3 build, offline acceptance). Other Codex workflows not inferred |
+| Codex (genuine installed CLI, Windows) | VERIFIED for exercised subset | Live discovery of 84 tools, 7 real MCP calls, authored objects, one isolated edit, saved project, native preview (candidate `a7e4981`, Windows QA). Other Codex workflows not inferred |
 | Claude Code / Cursor config snippets | FORMAT ONLY / UNTESTED | Snippets documented in [mcp-clients.md](mcp-clients.md); no live Claude or Cursor session verified yet |
-| Geometry GLB outputs (repair/optimise/LOD/collision) | FORMAT ONLY | Structural GLB validation + reopen checks locally; Godot LOD/collision naming follows the verified `-convcolonly` convention, but alpha.3 outputs have not been re-imported into Godot/Unity/Blender/Unreal |
-| Godot 4.8 / Unity / Blender / Unreal (scene export) | Unchanged | Exactly the verified scope at the top of this page; alpha.3 does not change the scene exporter |
+| Geometry GLB outputs (repair/optimise/LOD/collision) | FORMAT ONLY | Structural GLB validation + reopen checks locally; Godot LOD/collision naming follows the verified `-convcolonly` convention, but candidate outputs have not been re-imported into Godot/Unity/Blender/Unreal |
+| Godot 4.8 / Unity / Blender / Unreal (scene export) | Unchanged | Exactly the verified scope at the top of this page; alpha.5 does not change the scene exporter |

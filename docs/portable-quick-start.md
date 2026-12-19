@@ -5,8 +5,8 @@ machine the coding agent is running on:
 
 | Detected platform | Route | Status |
 | --- | --- | --- |
-| Windows x64 | Installer `.exe` + portable ZIP | **Published** — public alpha prerelease `v0.1.0-alpha.3`, verified below |
-| Ubuntu 24.04 x64 | Installer binary `veltris-install-0.1.0-alpha.3-linux-x64` + portable `.tar.gz` | **Published** — public alpha prerelease `v0.1.0-alpha.3`, verified below |
+| Windows x64 | Installer `.exe` + portable ZIP | **Published** — public alpha prerelease `v0.1.0-alpha.2`, verified below |
+| Ubuntu 24.04 x64 | Installer binary `veltris-install-0.1.0-alpha.2-linux-x64` + portable `.tar.gz` | **Published** — public alpha prerelease `v0.1.0-alpha.2`, verified below |
 | macOS (any architecture), Windows ARM, Linux ARM, or any other platform | None | **Stop.** See [Unsupported platforms](#unsupported-platforms) |
 
 Do not guess the platform from the prompt. Detect the operating system and
@@ -32,24 +32,24 @@ differs or is missing.
 
 ## Windows x64 (published)
 
-**Public alpha prerelease.** The portable Windows x64 build is published: [**Veltris Studio v0.1.0-alpha.3**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3). Download only from that release:
+**Public alpha prerelease.** The portable Windows x64 build is published: [**Veltris Studio v0.1.0-alpha.2**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2). Download only from that release:
 
-- [Installer — `veltris-install-0.1.0-alpha.3-windows-x64.exe`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-windows-x64.exe) (115,398,656 bytes, SHA-256 `57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1`)
-- [Portable ZIP — `veltris-studio-0.1.0-alpha.3-windows-x64.zip`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-windows-x64.zip) (60,952,898 bytes, SHA-256 `3130da581ecdaab0d67e2f9616f06fcb0fa0ef34abcfc9acec4ab13059d24ac5`)
-- [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json) (1,399 bytes, SHA-256 `f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87`)
-- [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt)
+- [Installer — `veltris-install-0.1.0-alpha.2-windows-x64.exe`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-windows-x64.exe) (115,398,656 bytes, SHA-256 `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`)
+- [Portable ZIP — `veltris-studio-0.1.0-alpha.2-windows-x64.zip`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-windows-x64.zip) (60,754,312 bytes, SHA-256 `da6afd9af0376b66326020ed42ff8910d2b87e3ef858d09463ce603389ebef30`)
+- [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) (1,399 bytes, SHA-256 `06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74`)
+- [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt)
 
-The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. This is an early alpha with local CPU rendering. Offline acceptance of the alpha.3 Windows package passed in an isolated Windows profile (install, first scene, edit, MCP 84 tools, genuine Codex MCP workflow); that is not a pristine clean-machine test, which remains unrun. (Earlier isolated-profile tests covered the alpha.2 and alpha.1-p1rc1 downloads; they are not alpha.3 evidence.) Do not use invented assets or unrelated mirrors.
+The installer is **not code-signed**, so Windows SmartScreen may warn on first run. That warning is expected for an unsigned alpha build: do not disable SmartScreen or any other security protection, and only run the installer if its SHA-256 matches exactly. This is an early alpha with local CPU rendering. Public-download acceptance of these alpha.2 assets passed on 18 December 2026 in an isolated Windows profile (first scene, edit and warm reuse, zero temporary leftovers); that is not a pristine clean-machine test, which remains unrun. (An earlier isolated-profile test covered the alpha.1-p1rc1 download; it is not alpha.2 evidence.) Do not use invented assets or unrelated mirrors.
 
 
 ### Windows: for the coding agent
 
-1. Confirm Windows x64 on a standard account and a writable local workspace. Use the official [repository](https://github.com/mohammadfarooqi140-ux/veltris-studio) and the [v0.1.0-alpha.3 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3) only. Consult the `windows-x64` target in the [machine entry](portable-quick-start.json). Download the exact installer, ZIP, `portable-release.json` and `SHA256SUMS.txt` linked above; do not infer a download URL from a filename or use a mirror.
-2. Before invoking the executable, verify the local files against the sizes and SHA-256 hashes above and in `SHA256SUMS.txt` (installer 115,398,656 bytes, `57cfe9c1cea0d8d1b459f0e2bcf18d1d2cbf2fe551bbb9b3e80c02accfba12b1`; ZIP 60,952,898 bytes, `3130da581ecdaab0d67e2f9616f06fcb0fa0ef34abcfc9acec4ab13059d24ac5`; `portable-release.json` 1,399 bytes, `f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87`). Stop if any hash differs. Review the [installer source](../tools/install-portable.ts) and [build recipe](portable-build.md), then install with normal host consent. The installer independently verifies the matching ZIP against the trusted record: product, Windows x64 target, version, filename, size, SHA-256 and internal manifest. These checks establish agreement with trusted release metadata, not publisher identity; metadata served from the same origin shares that origin's trust boundary. No signature is claimed.
+1. Confirm Windows x64 on a standard account and a writable local workspace. Use the official [repository](https://github.com/mohammadfarooqi140-ux/veltris-studio) and the [v0.1.0-alpha.2 prerelease](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2) only. Consult the `windows-x64` target in the [machine entry](portable-quick-start.json). Download the exact installer, ZIP, `portable-release.json` and `SHA256SUMS.txt` linked above; do not infer a download URL from a filename or use a mirror.
+2. Before invoking the executable, verify the local files against the sizes and SHA-256 hashes above and in `SHA256SUMS.txt` (installer 115,398,656 bytes, `e28ae5d23d7bcc02ea5251055a2b645aa24d136dd15eba9726f6a290ab17f828`; ZIP 60,754,312 bytes, `da6afd9af0376b66326020ed42ff8910d2b87e3ef858d09463ce603389ebef30`; `portable-release.json` 1,399 bytes, `06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74`). Stop if any hash differs. Review the [installer source](../tools/install-portable.ts) and [build recipe](portable-build.md), then install with normal host consent. The installer independently verifies the matching ZIP against the trusted record: product, Windows x64 target, version, filename, size, SHA-256 and internal manifest. These checks establish agreement with trusted release metadata, not publisher identity; metadata served from the same origin shares that origin's trust boundary. No signature is claimed.
 3. In the directory containing the verified downloaded files, run the native bootstrap. Replace both directory placeholders with user-writable paths, or omit those overrides to use the defaults:
 
 ~~~powershell
-& ".\veltris-install-0.1.0-alpha.3-windows-x64.exe" --record ".\portable-release.json" --archive ".\veltris-studio-0.1.0-alpha.3-windows-x64.zip" --install-root "<writable-per-user-app-folder>" --output "<new-scene-folder>"
+& ".\veltris-install-0.1.0-alpha.2-windows-x64.exe" --record ".\portable-release.json" --archive ".\veltris-studio-0.1.0-alpha.2-windows-x64.zip" --install-root "<writable-per-user-app-folder>" --output "<new-scene-folder>"
 ~~~
 
 Pass `--profile cpu` for an explicit CPU preference. Source build is the separate [developer route](setup.md), not a fallback for a failed portable install.
@@ -65,12 +65,12 @@ The test edit sets `lantern-isle-roof` to slate blue and moves `lantern-isle-tre
 
 ## Ubuntu 24.04 x64 (published)
 
-**Public alpha prerelease.** The portable Ubuntu 24.04 x64 build is published: [**Veltris Studio v0.1.0-alpha.3**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3). Download only from that release:
+**Public alpha prerelease.** The portable Ubuntu 24.04 x64 build is published: [**Veltris Studio v0.1.0-alpha.2**](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2). Download only from that release:
 
-- [Installer — `veltris-install-0.1.0-alpha.3-linux-x64`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-install-0.1.0-alpha.3-linux-x64) (109,238,448 bytes, SHA-256 `89d9f61683f9c1a4a0a2fc916f6eb02ff69d9a6a01e078ba7fef7c8e9651b7e6`)
-- [Portable tar.gz — `veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz) (53,104,096 bytes, SHA-256 `a5c7d747dd912c8690a26a7dc3f2e8ee436b66614a31e195c74845cda30c0720`)
-- [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/portable-release.json) (1,399 bytes, SHA-256 `f2b71ca12aaf977904e2453ea04a99310b534c5b321be2d32adc14e018a5ab87`)
-- [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.3/SHA256SUMS.txt)
+- [Installer — `veltris-install-0.1.0-alpha.2-linux-x64`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-install-0.1.0-alpha.2-linux-x64) (109,238,448 bytes, SHA-256 `e6332f2df4d5541589d3ecd07d5e3fe9b68b4168a73ed70c24556e3b6e9be311`)
+- [Portable tar.gz — `veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz) (52,953,932 bytes, SHA-256 `3c4008465d2d3b8e0e235f3fc94122a6a2bf2b20409e300a5232dc0f38b30b52`)
+- [`portable-release.json`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/portable-release.json) (1,399 bytes, SHA-256 `06247349f0a4e067b6e388f93d8e8ee4e892036725437c159497a4e8f6373b74`)
+- [`SHA256SUMS.txt`](https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt)
 
 The installer is unsigned. No `sudo` and no toolchain are needed. Ubuntu 22.04, other distributions, ARM and macOS are not claimed.
 
@@ -96,8 +96,8 @@ The installer is unsigned. No `sudo` and no toolchain are needed. Ubuntu 22.04, 
    native bootstrap as your normal user — **no `sudo`, no toolchain**:
 
 ~~~sh
-chmod +x ./veltris-install-0.1.0-alpha.3-linux-x64
-./veltris-install-0.1.0-alpha.3-linux-x64 --record ./portable-release.json --archive ./veltris-studio-0.1.0-alpha.3-linux-x64.tar.gz --install-root "<writable-per-user-app-folder>" --output "<new-scene-folder>"
+chmod +x ./veltris-install-0.1.0-alpha.2-linux-x64
+./veltris-install-0.1.0-alpha.2-linux-x64 --record ./portable-release.json --archive ./veltris-studio-0.1.0-alpha.2-linux-x64.tar.gz --install-root "<writable-per-user-app-folder>" --output "<new-scene-folder>"
 ~~~
 
 Replace both directory placeholders with user-writable paths, or omit those
@@ -122,17 +122,46 @@ preference.
    edit sets `lantern-isle-roof` to slate blue and moves
    `lantern-isle-tree-west` left.
 
-## After installing: the MCP server (alpha.3)
+## Alpha.5 candidate: script installer first (not yet published)
 
-Alpha.3 includes the MCP server and geometry tools. The installer's JSON
-receipt prints the exact `installPath`; the launcher is
-`<installPath>\veltris.cmd` (Windows) or `<installPath>/veltris`
-(Ubuntu), and `<launcher> mcp --workspace <folder>` starts the stdio MCP
-server (84 tools; `tools/list` paginates at 50). The path changes on
-upgrade, so update MCP client configs after installing a new version.
-Client snippets: [mcp-clients.md](mcp-clients.md). Verified with a
-genuine Codex session; Claude Code / Cursor snippets are format-checked
-only.
+`v0.1.0-alpha.5` is an **unreleased candidate**. There is no alpha.5
+download, URL or hash to use yet, and nothing in this section changes the
+published route above. When alpha.5 is published, the preferred agent
+route changes shape (ruling, 19 December 2026) while the standalone
+installer is retained:
+
+| Route | Downloads, stated in full before anything runs | Use when |
+| --- | --- | --- |
+| **Script installer (preferred)** | Stamped script `veltris-install-0.1.0-alpha.5-windows-x64.ps1` / `veltris-install-0.1.0-alpha.5-linux-x64.sh` (kilobytes) + `SHA256SUMS.txt` + the portable archive only. Total = script bytes + archive bytes, both printed in the release record. | Normal agent installs with network access. |
+| Standalone installer (retained) | Installer `.exe` / Linux binary (~110 MB class) + archive + `portable-release.json` + `SHA256SUMS.txt`. Total = installer bytes + archive bytes + record bytes. | Offline installs, or when host policy blocks scripts. |
+| Script + local archive (offline) | Nothing: pass the already-verified archive with `-Archive` / `--archive`; the script reports `downloadBytes: 0`. | Air-gapped or metered machines with the archive already present. |
+
+How the script route stays fail-closed:
+
+1. Verify the script's own size and SHA-256 against `SHA256SUMS.txt`
+   before running it. The script is stamped at release time with the
+   exact version, archive name, size, SHA-256, manifest SHA-256 and the
+   pinned official HTTPS URL; an unstamped checkout copy refuses to run
+   without a maintainer record, and a supplied record may only agree
+   with the pins, never override them.
+2. The script downloads only the archive, from that pinned URL, with a
+   hard size cap. Size and SHA-256 are verified **before** extraction;
+   every extracted file is verified against the hash-pinned
+   `release-files.json` manifest; links, special files, extra files and
+   path escapes are rejected; the payload must pass its launcher
+   version/native health check before an atomic rename activates it.
+3. Failure recovery is boring on purpose: a failed download, hash
+   mismatch or health check discards only the script's staging
+   directory, leaves every existing install and project untouched, and
+   is safe to rerun. Existing projects are never overwritten, and a
+   verified existing install is reused with zero downloads.
+4. No OS security setting is changed or bypassed. Never pipe a download
+   into a shell, never change PowerShell execution policy or unblock
+   files, never disable SmartScreen, and never use `sudo`/root (the
+   Linux script refuses it). If policy blocks the script, stop and use
+   the standalone installer. Hashes prove the files match the published
+   record; installers remain unsigned and no publisher identity beyond
+   the official release over HTTPS is claimed.
 
 ## Unsupported platforms
 
@@ -142,7 +171,7 @@ If platform detection lands here, stop and report, in plain words:
 
 1. the detected operating system and architecture;
 2. that the published portable routes are Windows x64 and Ubuntu 24.04 x64
-   (v0.1.0-alpha.3); and
+   (v0.1.0-alpha.2); and
 3. the actionable options: run the same prompt on a Windows x64 or
    Ubuntu 24.04 x64 machine, or —
    only if the visitor explicitly asks for it as a separate request — use
@@ -154,4 +183,4 @@ mirror. An unsupported platform is a stop, not a detour.
 
 ### Restricted machines
 
-If the platform is unsupported, the release record, bootstrap or archive cannot be verified, or permissions block a safe install, stop and state the specific prerequisite. Do not route around consent, use an unverified mirror or silently build from source. On Windows, a separately reviewed PowerShell source alternative is only for hosts whose existing execution policy already permits it; never change policy, pipe downloads into a shell or use the source alternative to elide an explicit host refusal. This page claims no portable support beyond Windows x64 and Ubuntu 24.04 x64 (both published in v0.1.0-alpha.3).
+If the platform is unsupported, the release record, bootstrap or archive cannot be verified, or permissions block a safe install, stop and state the specific prerequisite. Do not route around consent, use an unverified mirror or silently build from source. On Windows, a separately reviewed PowerShell source alternative is only for hosts whose existing execution policy already permits it; never change policy, pipe downloads into a shell or use the source alternative to elide an explicit host refusal. This page claims no portable support beyond Windows x64 and Ubuntu 24.04 x64 (both published in v0.1.0-alpha.2).

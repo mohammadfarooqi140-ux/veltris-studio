@@ -4,14 +4,13 @@ import {resolve} from 'node:path';
 import {Broker,failure} from '../app/broker';
 import {ensure,Fault,only,parse} from '../app/guard';
 import type {Reply,Command} from '../app/contracts';
-import {operations as extensions} from '../app/extensions';
-import {Refinement,operations as sessions} from '../refinement/session';
-import {catalog} from './catalog';
-import {Queries,checked,responseLimit} from './queries';
+import {Refinement} from '../refinement/session';
+import {operations} from './registry';
+import {Queries,checked} from './queries';
+export {encodeReply} from './queries';
 import {Results,isCompiler} from './results';
 import {publishCopy} from './workspace';
 
-const operations=catalog(extensions,sessions);
 const aliases:Record<string,string>={save_scene:'save_project',load_scene:'open_project',recover_scene:'recover_project',batch:'transaction',undo_operation:'undo',redo_operation:'redo'};
 const writes=['save_project','export_asset','export_living_glb'];
 const inputs=['open_project','recover_project'];
@@ -88,9 +87,4 @@ export class Engine{
       return r;
     }
   }
-}
-export function encodeReply(r:Reply):string{
-  const out=JSON.stringify(r);
-  if(Buffer.byteLength(out)<=responseLimit)return out;
-  return JSON.stringify(failure(new Fault('result_limit','Reply could not be bounded; check session_status before retrying edits.'),r.id));
 }

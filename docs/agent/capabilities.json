@@ -3,7 +3,7 @@
   "product": "Veltris Studio",
   "protocol": "veltris.headless/1",
   "compatibility_level": 6,
-  "operation_count": 129,
+  "operation_count": 135,
   "authority": "Use the installed version, capabilities and describe responses. This is a reviewed index, not executable input or a validation schema.",
   "transport": {
     "command": [
@@ -165,15 +165,22 @@
     },
     "array_mesh": {
       "kind": "edit",
-      "summary": "Linear repetition, including original.",
+      "summary": "Linear (one/two directions) or radial repetition merged into one mesh, including original.",
       "expected_revision": "required",
       "required": [
         "id",
-        "count",
-        "offset"
+        "count"
       ],
       "optional": [
-        "linked"
+        "linked",
+        "mode",
+        "offset",
+        "count2",
+        "offset2",
+        "axis",
+        "center",
+        "angle",
+        "radius"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"
@@ -218,14 +225,18 @@
     },
     "bevel_edges": {
       "kind": "edit",
-      "summary": "Straight chamfer on strictly convex closed solid.",
+      "summary": "Bevel closed-manifold edges: all non-flat, explicit edges, or angle_deg selection; round/flat profile segments.",
       "expected_revision": "required",
       "required": [
         "id",
         "width"
       ],
       "optional": [
-        "linked"
+        "linked",
+        "segments",
+        "profile",
+        "edges",
+        "angle_deg"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"
@@ -278,6 +289,22 @@
       ],
       "status": "Fully verified",
       "evidence": "discovery"
+    },
+    "chamfer_edges": {
+      "kind": "edit",
+      "summary": "Single flat chamfer cut, same selection options as bevel_edges.",
+      "expected_revision": "required",
+      "required": [
+        "id",
+        "width"
+      ],
+      "optional": [
+        "linked",
+        "edges",
+        "angle_deg"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
     },
     "clear_animation": {
       "kind": "edit",
@@ -426,6 +453,40 @@
       "status": "Functional with limitations",
       "evidence": "probe"
     },
+    "create_bolt": {
+      "kind": "edit",
+      "summary": "Hex-head bolt with helical thread, axis Y, tip at origin. Parameters stay editable via set_generator.",
+      "expected_revision": "required",
+      "required": [],
+      "optional": [
+        "id",
+        "name",
+        "parent_id",
+        "material_id",
+        "mesh_id",
+        "kind",
+        "visible",
+        "locked",
+        "metadata",
+        "position",
+        "rotation",
+        "scale",
+        "transform",
+        "uvs",
+        "normals",
+        "modifiers",
+        "diameter",
+        "pitch",
+        "length",
+        "thread_length",
+        "head_height",
+        "across_flats",
+        "segments",
+        "handedness"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
+    },
     "create_camera": {
       "kind": "edit",
       "summary": "Create a camera with local transform.",
@@ -480,6 +541,74 @@
         "radius",
         "samples",
         "segments"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
+    },
+    "create_extrusion": {
+      "kind": "edit",
+      "summary": "Extrude an [x,z] profile along Y with ear-clipped caps; concave profiles and holes supported. Parameters stay editable via set_generator.",
+      "expected_revision": "required",
+      "required": [
+        "profile"
+      ],
+      "optional": [
+        "id",
+        "name",
+        "parent_id",
+        "material_id",
+        "mesh_id",
+        "kind",
+        "visible",
+        "locked",
+        "metadata",
+        "position",
+        "rotation",
+        "scale",
+        "transform",
+        "uvs",
+        "normals",
+        "modifiers",
+        "holes",
+        "height",
+        "depth",
+        "base_y",
+        "top_scale",
+        "twist_deg",
+        "steps"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
+    },
+    "create_gear": {
+      "kind": "edit",
+      "summary": "Parametric involute spur/helical gear, axis Y. Parameters stay editable via set_generator.",
+      "expected_revision": "required",
+      "required": [],
+      "optional": [
+        "id",
+        "name",
+        "parent_id",
+        "material_id",
+        "mesh_id",
+        "kind",
+        "visible",
+        "locked",
+        "metadata",
+        "position",
+        "rotation",
+        "scale",
+        "transform",
+        "uvs",
+        "normals",
+        "modifiers",
+        "module",
+        "teeth",
+        "thickness",
+        "bore_diameter",
+        "pressure_angle_deg",
+        "backlash",
+        "helix_angle_deg"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"
@@ -580,6 +709,39 @@
         "uvs",
         "normals",
         "modifiers"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
+    },
+    "create_nut": {
+      "kind": "edit",
+      "summary": "Hex nut with helical internal thread, axis Y. Parameters stay editable via set_generator.",
+      "expected_revision": "required",
+      "required": [],
+      "optional": [
+        "id",
+        "name",
+        "parent_id",
+        "material_id",
+        "mesh_id",
+        "kind",
+        "visible",
+        "locked",
+        "metadata",
+        "position",
+        "rotation",
+        "scale",
+        "transform",
+        "uvs",
+        "normals",
+        "modifiers",
+        "diameter",
+        "pitch",
+        "height",
+        "across_flats",
+        "clearance",
+        "segments",
+        "handedness"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"
@@ -837,15 +999,17 @@
     },
     "inset_faces": {
       "kind": "edit",
-      "summary": "Inset face rings.",
+      "summary": "Inset faces by factor or absolute distance, optional recess depth.",
       "expected_revision": "required",
       "required": [
         "id",
-        "faces",
-        "factor"
+        "faces"
       ],
       "optional": [
-        "linked"
+        "linked",
+        "factor",
+        "distance",
+        "depth"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"
@@ -1859,6 +2023,22 @@
       "status": "Functional with limitations",
       "evidence": "probe"
     },
+    "shell_mesh": {
+      "kind": "edit",
+      "summary": "Hollow a solid to a wall thickness; open_faces rims an opening.",
+      "expected_revision": "required",
+      "required": [
+        "id",
+        "thickness"
+      ],
+      "optional": [
+        "linked",
+        "direction",
+        "open_faces"
+      ],
+      "status": "Functional with limitations",
+      "evidence": "probe"
+    },
     "stats": {
       "kind": "read",
       "summary": "Check scene, counts, unique triangles, history and estimated bytes.",
@@ -1870,7 +2050,7 @@
     },
     "subdivide_surface": {
       "kind": "edit",
-      "summary": "Refine mesh.",
+      "summary": "Catmull-Clark or linear refinement; crease_edges stay sharp.",
       "expected_revision": "required",
       "required": [
         "id"
@@ -1878,7 +2058,8 @@
       "optional": [
         "linked",
         "levels",
-        "method"
+        "method",
+        "crease_edges"
       ],
       "status": "Functional with limitations",
       "evidence": "probe"

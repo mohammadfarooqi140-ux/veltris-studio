@@ -14,26 +14,6 @@ fn replicated(m: &Mesh, count: usize) -> R<()> {
         m.faces.iter().map(Vec::len).sum::<usize>() * count,
     )
 }
-pub(crate) fn array(m: &Mesh, p: &Value) -> R<Mesh> {
-    let offset = triple(&p["offset"])?;
-    if len(offset) < EPS {
-        return Err("array offset cannot be zero".into());
-    }
-    let count = count(p, "count", 2, 2, 4096)?;
-    replicated(m, count)?;
-    let mut out = m.clone();
-    for i in 1..count {
-        let base = out.vertices.len();
-        let d = mul(offset, i as f64);
-        out.vertices.extend(m.vertices.iter().map(|&v| add(v, d)));
-        out.faces.extend(
-            m.faces
-                .iter()
-                .map(|f| f.iter().map(|v| base + v).collect::<Face>()),
-        );
-    }
-    Ok(out)
-}
 pub(crate) fn mirror(m: &Mesh, p: &Value) -> R<Mesh> {
     let axis = match string(p, "axis", "x")? {
         "x" => 0,
@@ -124,41 +104,6 @@ pub(crate) fn extrude(m: &Mesh, p: &Value) -> R<Mesh> {
     }
     for (_, (a, b)) in boundary {
         out.faces.push(vec![a, b, map[b], map[a]])
-    }
-    Ok(out)
-}
-/// Independent convex face insets use a dimensionless shrink fraction.
-pub(crate) fn inset(m: &Mesh, p: &Value) -> R<Mesh> {
-    let ids = indices(p, "faces", m.faces.len())?;
-    let factor = positive(p, "factor", 0.2)?;
-    if factor >= 1. {
-        return Err("inset factor must be between zero and one".into());
-    }
-    let n = ids.iter().map(|&i| m.faces[i].len()).sum::<usize>();
-    budget(
-        m.vertices.len() + n,
-        m.faces.len() + n,
-        m.faces.iter().map(Vec::len).sum::<usize>() + 4 * n,
-    )?;
-    let mut out = m.clone();
-    for id in ids {
-        let f = &m.faces[id];
-        let middle = center(m, f);
-        let normal = area_vector(m, f);
-        let base = out.vertices.len();
-        for (a, b) in pairs(f) {
-            let x = m.vertices[a];
-            let y = m.vertices[b];
-            if dot(normal, cross(sub(y, x), sub(middle, x))) <= 0. {
-                return Err("face centroid must lie within every inset edge".into());
-            }
-            out.vertices.push(add(x, mul(sub(middle, x), factor)));
-        }
-        out.faces[id] = (base..base + f.len()).collect();
-        for (i, (a, b)) in pairs(f).enumerate() {
-            out.faces
-                .push(vec![a, b, base + (i + 1) % f.len(), base + i])
-        }
     }
     Ok(out)
 }

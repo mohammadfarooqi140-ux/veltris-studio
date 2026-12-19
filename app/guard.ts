@@ -1,10 +1,17 @@
 import {existsSync,lstatSync,realpathSync, mkdirSync,readdirSync,statSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
-import type {Command,Args} from './contracts';
+import type {Command,Args,Reply} from './contracts';
 
 export class Fault extends Error {
   constructor(readonly code:string,message:string) {super(message);}
+}
+/** Canonical error reply. Lives here (Alpha.6) so light entry points such as
+ * the CLI --help/capabilities path can format failures without importing the
+ * Broker graph; app/broker re-exports it for existing callers. */
+export function failure(error:unknown,id:string|number|null=null):Reply {
+  const e=error as {code?:string;message?:string};
+  return {id,ok:false,error:{code:e.code??'invalid_request',message:e.message??String(error)}};
 }
 export function ensure(test:unknown, message:string, code='invalid_request'):asserts test {
   if(!test) throw new Fault(code,message);
@@ -35,9 +42,9 @@ export function parse(input:unknown):Command {
   bounded(args);
   return {id,op,args,expected_revision};
 }
-const editable=new Set(('create_object create_primitive create_mesh create_light create_camera duplicate_object create_instance delete_object '+
+const editable=new Set(('create_object create_primitive create_mesh create_extrusion create_gear create_bolt create_nut create_light create_camera duplicate_object create_instance delete_object '+
   'transform_object update_object upsert_mesh upsert_material assign_material modify_material '+
-  'extrude_faces inset_faces bevel_edges subdivide_surface apply_boolean mirror_mesh array_mesh move_vertices triangulate repair_mesh '+
+  'extrude_faces inset_faces bevel_edges chamfer_edges shell_mesh subdivide_surface apply_boolean mirror_mesh array_mesh move_vertices triangulate repair_mesh '+
   'add_modifier remove_modifier set_modifier set_generator bake_modifiers create_curve loop_cut create_material delete_material delete_mesh rename_scene update_metadata sculpt_brush edit_selection project_uv transform_uv set_animation set_animation_clip set_animation_key clear_animation').split(' '));
 export const queries=new Set(['ping','query_scene','query_catalog','query_object','query_mesh','query_dependencies','stats','inspect_geometry','validate_scene','generate_preview','render_view','preview_transaction']);
 const aliases:Record<string,string>={batch:'transaction',create_project:'new_scene',open_project:'load_scene',save_project:'save_scene',recover_project:'recover_scene',undo_operation:'undo',redo_operation:'redo'};

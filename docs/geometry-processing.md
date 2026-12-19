@@ -1,7 +1,6 @@
 # Geometry processing: diagnose, repair, optimise, LOD, collision
 
-Geometry work developed as the alpha.4 milestone, shipped in the
-consolidated alpha.3 release (see
+Alpha.4 geometry work, included in the unreleased alpha.5 candidate (see
 [CHANGELOG.md](../CHANGELOG.md)). Two dependency-free TypeScript libraries
 plus five MCP tools wrapping them:
 

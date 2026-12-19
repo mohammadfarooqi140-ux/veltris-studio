@@ -50,9 +50,9 @@ jobs:
         include:
           - os: windows-latest
             target: windows-x64
-            # alpha.3 CI candidate identity (MCP scaffolding); CI only,
+            # alpha.5 RC CI candidate identity; CI only,
             # nothing here replaces published assets.
-            portable_version: "0.1.0-alpha.3"
+            portable_version: "0.1.0-alpha.5"
             bun_asset: "bun-windows-x64.zip"
             bun_zip_sha256: "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30"
             bun_binary: "bun.exe"
@@ -64,8 +64,8 @@ jobs:
             rust_toolchain: "1.90.0-x86_64-pc-windows-gnu"
           - os: ubuntu-24.04
             target: linux-x64
-            # alpha.3 CI candidate identity, same version as Windows row.
-            portable_version: "0.1.0-alpha.3"
+            # alpha.5 RC CI candidate identity, same version as Windows row.
+            portable_version: "0.1.0-alpha.5"
             bun_asset: "bun-linux-x64.zip"
             bun_zip_sha256: "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
             bun_binary: "bun"
@@ -398,6 +398,59 @@ jobs:
       # PATH. The installer also runs the first scene (--output), so this
       # covers install + first; version and edit run through the installed
       # launcher in the next steps, under the same stripped PATH.
+      # Script installer (preferred agent route): finalize stamps it with
+      # this fixture's pins and records its hash. Verify that hash, install
+      # from the local archive through the script alone, and confirm the
+      # unstamped checkout copy fails closed instead of guessing.
+      - name: Script installer install, local archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $record = Get-Content "$env:FIXTURE_DIR/portable-release.json" -Raw | ConvertFrom-Json
+          if (-not $record.scriptInstaller) { throw "Record has no scriptInstaller entry." }
+          $script = Join-Path $env:FIXTURE_DIR $record.scriptInstaller.name
+          $hash = (Get-FileHash $script -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $record.scriptInstaller.sha256 -or (Get-Item $script).Length -ne $record.scriptInstaller.size) { throw "Stamped script does not match the record." }
+          $out = & $script -Archive $env:ARCHIVE_PATH -InstallRoot "$env:CLEAN_DIR/script-install" -SkipFirst
+          if ($LASTEXITCODE -ne 0) { throw "Script installer failed with exit $LASTEXITCODE" }
+          $result = $out | ConvertFrom-Json
+          if (-not $result.ok -or $result.route -ne 'script' -or $result.downloadBytes -ne 0) { throw "Script installer did not report a clean offline install." }
+          Write-Host "Script installer ok: $($record.scriptInstaller.name) ($($record.scriptInstaller.size) bytes) + archive only."
+          $ErrorActionPreference = 'Continue'
+          & "$env:GITHUB_WORKSPACE/tools/install-portable.ps1" -SkipFirst 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "Unstamped script must fail closed without a record." }
+          Write-Host "Unstamped script failed closed as required."
+
+      - name: Script installer install, local archive (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          script_name=$(python3 -c "import json,os; print(json.load(open(os.path.join(os.environ['FIXTURE_DIR'],'portable-release.json')))['scriptInstaller']['name'])")
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          fixture = pathlib.Path(os.environ["FIXTURE_DIR"])
+          record = json.loads((fixture / "portable-release.json").read_text())
+          entry = record["scriptInstaller"]
+          data = (fixture / entry["name"]).read_bytes()
+          assert len(data) == entry["size"] and hashlib.sha256(data).hexdigest() == entry["sha256"], entry
+          print(f"Stamped script verified: {entry['name']} ({entry['size']} bytes) + archive only.")
+          PY
+          sh "$FIXTURE_DIR/$script_name" --archive "$ARCHIVE_PATH" \
+            --install-root "$CLEAN_DIR/script-install" --skip-first \
+            > "$CLEAN_DIR/script-installer.json"
+          python3 - <<'PY'
+          import json, os
+          result = json.load(open(os.path.join(os.environ["CLEAN_DIR"], "script-installer.json")))
+          assert result["ok"] and result["route"] == "script" and result["downloadBytes"] == 0, result
+          print("Script installer ok:", result["installPath"])
+          PY
+          if sh tools/install-portable.sh --install-root "$CLEAN_DIR/unstamped" --skip-first > /dev/null 2>&1; then
+            echo "Unstamped script must fail closed without a record." >&2; exit 1
+          fi
+          echo "Unstamped script failed closed as required."
+
       - name: Install into clean temp, stripped PATH, first scene (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

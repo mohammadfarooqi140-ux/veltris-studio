@@ -48,6 +48,12 @@ export interface VeltrisMcpOptions {
   /** Fully custom gateway (tests, embedding); overrides engine. */
   gateway?: EngineGateway;
   extraTools?: McpToolDefinition[];
+  /**
+   * Transform the full core+extra tool list before registration (compact
+   * mode wraps all tools behind a small advertised surface). Default:
+   * identity, the full interface is advertised unchanged.
+   */
+  wrapTools?: (tools: McpToolDefinition[]) => McpToolDefinition[];
   extraResources?: McpResourceProvider[];
   /** Skip the built-in core tools/resources (protocol-only embedding). */
   coreTools?: boolean;
@@ -81,11 +87,13 @@ export function createVeltrisMcpServer(options: VeltrisMcpOptions): VeltrisMcpAp
   const state: CoreProjectState = {mode: 'none'};
   const tools = new ToolRegistry();
   const resources = new ResourceRegistry();
+  const allTools: McpToolDefinition[] = [];
   if (options.coreTools !== false) {
-    tools.registerAll(createCoreTools(state));
+    allTools.push(...createCoreTools(state));
     resources.register(createCoreResources());
   }
-  if (options.extraTools) tools.registerAll(options.extraTools);
+  if (options.extraTools) allTools.push(...options.extraTools);
+  tools.registerAll(options.wrapTools ? options.wrapTools(allTools) : allTools);
   if (options.extraResources) resources.registerAll(options.extraResources);
   const server = new McpServer({
     workspace,

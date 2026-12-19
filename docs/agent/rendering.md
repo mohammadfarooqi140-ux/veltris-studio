@@ -29,3 +29,5 @@ Look at the actual image, not just the receipt. Record framing, contact, silhoue
 4. Verify byte count, SHA-256, scene identity and readback. For a GLB check nodes, transforms, materials, animation channels, bounds and sampled poses; use an independent validator and the actual target app where available. If unavailable, name exactly what was checked. A host profile, a parse or a matching digest does not prove an editor import or an equivalent rendered look.
 
 Return the receipt's paths, not hardcoded names: `projects/` for saved masters, `exports/` for direct GLBs, `deliveries/` for image/exchange packages. Keep one-off local preview files separate from release artifacts. Audit metadata and redistribution rights before any handoff.
+
+Alpha 7 additions (HDRI roughness sampling, height fog, AO routes, bilateral/SSAO/DOF post, benchmarks, GPU feasibility): see [rendering-alpha7.md](../rendering-alpha7.md).

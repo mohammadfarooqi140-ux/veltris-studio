@@ -2,7 +2,8 @@ import {existsSync} from 'node:fs';
 import type {Args,Command,Reply,Scene} from './contracts';
 import {CorePipe} from './native';
 import {sessionPath} from './session-path';
-import {authorizeNative,ensure,Fault,nativeName,only,parse,queries,stem,Store} from './guard';
+import {authorizeNative,ensure,Fault,failure,nativeName,only,parse,queries,stem,Store} from './guard';
+export {failure} from './guard';
 import {parseObj} from './obj';
 import {ComputeManager} from '../compute/manager.ts';
 import {renderScene} from './render';
@@ -10,10 +11,6 @@ import {livingSnapshot} from './living-export';
 import {pickRegion} from './region';
 import type {CreationStudio} from '../intelligence/index';
 
-export function failure(error:unknown,id:string|number|null=null):Reply {
-  const e=error as {code?:string;message?:string};
-  return {id,ok:false,error:{code:e.code??'invalid_request',message:e.message??String(error)}};
-}
 export class Broker {
   private core:CorePipe;
   private compute=new ComputeManager();

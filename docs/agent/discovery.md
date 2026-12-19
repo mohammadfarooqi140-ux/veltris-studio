@@ -30,12 +30,12 @@ Sample records, not shell commands:
 
 `operations` is keyed by command name. Each record includes the access category, summary, revision guidance, required/optional argument **names**, assessed status, evidence class and any operation-specific caution. `read` is not a promise of zero cost or side effects: a preview may write files, and opening a project changes the active scene. Never auto-execute discovered operations.
 
-The reviewed baseline has 129 operation names, not 129 production-ready features:
+The reviewed baseline has 135 operation names, not 135 production-ready features:
 
 | Evidence | Count | Meaning |
 | --- | ---: | --- |
 | `discovery` | 3 | Discovery behavior checked across the catalog. |
-| `probe` | 111 | A successful direct operation case. Not all combinations or visual results. |
+| `probe` | 117 | A successful direct operation case. Not all combinations or visual results. |
 | `suite` | 13 | Accepted in instrumented suite coverage, not a separate positive probe. |
 | `refusal` | 2 | Disabled worker or missing profile rejected. No positive path claimed. |
 

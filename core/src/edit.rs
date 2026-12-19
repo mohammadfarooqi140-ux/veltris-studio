@@ -107,7 +107,8 @@ impl Changes {
                 s.metadata.insert(key.into(), value.clone());
             }
             "create_object" | "create_light" | "create_camera" | "create_mesh" | "create_curve"
-            | "create_primitive" => {
+            | "create_primitive" | "create_extrusion" | "create_gear" | "create_bolt"
+            | "create_nut" => {
                 let geometry = CREATE.contains(&op);
                 let extra = match op {
                     "create_camera" => CAMERA,

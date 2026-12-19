@@ -331,7 +331,17 @@ describe("sealed distribution archive", () => {
     } finally {
       child.stdin.end();
       child.kill();
-      rmSync(workspace, { recursive: true, force: true });
+      // On Windows the .cmd wrapper can keep the workspace as its cwd for
+      // a moment after kill(); removing it then throws EPERM and would
+      // fail an otherwise-passing preview. Wait for exit, retry, and
+      // never let temp cleanup mask the test result.
+      await Promise.race([
+        new Promise((r) => child.once("close", r)),
+        new Promise((r) => setTimeout(r, 5_000)),
+      ]);
+      try {
+        rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch { /* temp dir; the OS reaps it */ }
     }
   }, 180_000);
 });

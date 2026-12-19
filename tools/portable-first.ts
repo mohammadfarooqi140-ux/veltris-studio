@@ -7,12 +7,13 @@ import type {Args, Scene} from '../app/contracts';
 import {Engine, location} from '../headless/engine';
 import {choose} from './auto-plan';
 import {portablePlatform, requirePortablePlatform, type PortablePlatform} from './portable-platform';
+import {ENGINE_RELEASE} from './release-identity';
 import {buildLanternIsle, finishLanternPreview, LANTERN_ISLE_SEED} from '../examples/lantern-isle';
 
 const IDs = {roofId:'lantern-isle-roof', treeId:'lantern-isle-tree-west', cameraId:'lantern-isle-camera'};
 const stem = 'Lantern Isle';
 const defaultSeed = LANTERN_ISLE_SEED;
-const supportedVersion = '0.1.0-alpha.3';
+const supportedVersion = ENGINE_RELEASE; // tools/release-identity.ts
 const schemaVersion = 1;
 function jsonLine(value:unknown){return JSON.stringify(value).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
 class FirstError extends Error {
@@ -49,9 +50,15 @@ function flags(argv:string[]) {
   const command=argv.shift()??'help';
   const opts:Record<string,string>={};
   requireThat(['first','edit','version','help','--help','mcp'].includes(command),'Expected first, edit, version or mcp','invalid_arguments');
-  const allow=command==='first'?['--output','--seed','--profile']:command==='edit'?['--project','--output','--profile']:command==='mcp'?['--workspace','--profile']:[];
+  const allow=command==='first'?['--output','--seed','--profile']:command==='edit'?['--project','--output','--profile']:command==='mcp'?['--workspace','--profile','--compact','--full']:[];
   while(argv.length){
-    const key=argv.shift()!,value=argv.shift();
+    const key=argv.shift()!;
+    // --compact/--full are boolean surface selectors (mcp only, mutually exclusive).
+    if(key==='--compact'||key==='--full'){
+      requireThat(allow.includes(key)&&!('--compact' in opts)&&!('--full' in opts),'Unknown, duplicate, or incomplete option: '+key,'invalid_arguments');
+      opts[key]='true'; continue;
+    }
+    const value=argv.shift();
     requireThat(allow.includes(key)&&value!==undefined&&value.length>0&&!value.startsWith('--')&&!(key in opts),'Unknown, duplicate, or incomplete option: '+key,'invalid_arguments');
     opts[key]=value;
   }
@@ -226,7 +233,7 @@ async function run(){
   const started=performance.now(), a=flags(process.argv.slice(2));
   if(a.command==='help'||a.command==='--help'){
     const launcher=descriptor?.launcher??'veltris';
-    return {schemaVersion,ok:true,commands:[launcher+' first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]',launcher+' edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]',launcher+' version',launcher+' mcp --workspace <directory> [--profile auto|cpu]']};
+    return {schemaVersion,ok:true,commands:[launcher+' first [--output <new-directory>] [--seed <integer>] [--profile auto|cpu]',launcher+' edit --project <file.veltris.json> [--output <new-directory>] [--profile auto|cpu]',launcher+' version',launcher+' mcp --workspace <directory> [--profile auto|cpu] [--compact | --full]']};
   }
   if(a.command==='mcp'){
     // MCP owns stdout (JSON-RPC over stdio): branch before any JSON-line
@@ -246,6 +253,8 @@ async function run(){
     if(typeof entry==='function')
       await (entry as (o:Record<string,unknown>)=>unknown)({
         workspace:realpathSync(workspace),profile:a.profile,
+        // Compact is the default surface; --full restores the full registry.
+        compact:a.opts['--full']?false:true,
         bundledDirs:[appRoot],verifyAgainstBundled:true,rejectInside:appRoot,
       });
     // No callable export: importing the module is its entry point (stdio).

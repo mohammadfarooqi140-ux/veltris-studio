@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Alpha.6 browser prototype (EXPERIMENTAL). Self-contained: no external
+     resources, no three.js. Serve this folder over http (wasm fetch does not
+     work from file:// in most browsers), e.g.
+       python3 -m http.server --directory efficiency  # then open /browser/ (wasm lives in ../wasm)
+     then open http://localhost:8000/browser/ . Drop an .obj file to inspect it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'">
+<title>Veltris Studio — browser prototype (Alpha.6)</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#101418;color:#e8edf2;margin:2rem}
+  canvas{background:#171d24;border:1px solid #2b3540;border-radius:8px;max-width:100%}
+  pre{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Veltris browser prototype</h1>
+<p>Wireframe + WASM mesh statistics, zero dependencies. Drag to orbit, drop an OBJ file to replace the demo sphere.</p>
+<canvas id="view" width="640" height="480"></canvas>
+<pre id="stats">loading…</pre>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

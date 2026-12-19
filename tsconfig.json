@@ -61,7 +61,14 @@
     "cinema08/**/*.ts",
     "mcp/**/*.ts",
     "meshrepair/**/*.ts",
-    "optimise/**/*.ts"
+    "meshboolean/**/*.ts",
+    "optimise/**/*.ts",
+    "semantic/**/*.ts",
+    "examples/semantic/**/*.ts",
+    "efficiency/**/*.ts",
+    "render07/**/*.ts",
+    "animation08/**/*.ts",
+    "cad09/**/*.ts"
   ],
   "exclude": [
     "node_modules",

@@ -1,0 +1,204 @@
+{
+  "orientation": {
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "label": "+x,+y,+z",
+    "heightMm": 24,
+    "footprintMm": [
+      60,
+      45
+    ],
+    "supportAreaMm2": 0,
+    "supportFraction": 0,
+    "baseContactAreaMm2": 594,
+    "score": 2.092485549132948
+  },
+  "report": {
+    "printable": true,
+    "grade": "ready",
+    "issues": [],
+    "dimensionsMm": [
+      60,
+      45,
+      24
+    ],
+    "volumeMm3": 14256,
+    "surfaceAreaMm2": 6228,
+    "watertight": true,
+    "triangles": 20,
+    "vertices": 12,
+    "buildVolumeMm": [
+      220,
+      220,
+      250
+    ],
+    "fitsBuildVolume": true,
+    "overhang": {
+      "thresholdDeg": 45,
+      "buildDirection": [
+        0,
+        0,
+        1
+      ],
+      "totalAreaMm2": 6228,
+      "overhangAreaMm2": 594,
+      "overhangFraction": 0.0953757225433526,
+      "overhangTriangles": 4,
+      "triangles": 20,
+      "supportAreaMm2": 0,
+      "supportFraction": 0,
+      "worstAngleDeg": 90
+    },
+    "wallThickness": {
+      "sampledFaces": 20,
+      "measuredFaces": 20,
+      "unmeasuredFaces": 0,
+      "minMm": 5.999999999999999,
+      "p5Mm": 5.999999999999999,
+      "medianMm": 24,
+      "meanMm": 22.5,
+      "thinThresholdMm": 0.8,
+      "thinFaces": 0,
+      "thinFraction": 0,
+      "thinnest": [
+        {
+          "triangle": 8,
+          "thicknessMm": 5.999999999999999,
+          "atMm": [
+            10,
+            -22.5,
+            8
+          ]
+        },
+        {
+          "triangle": 9,
+          "thicknessMm": 5.999999999999999,
+          "atMm": [
+            -10,
+            -22.5,
+            16
+          ]
+        },
+        {
+          "triangle": 12,
+          "thicknessMm": 6,
+          "atMm": [
+            -6,
+            -16.5,
+            8
+          ]
+        },
+        {
+          "triangle": 13,
+          "thicknessMm": 6,
+          "atMm": [
+            12,
+            -16.5,
+            16
+          ]
+        },
+        {
+          "triangle": 14,
+          "thicknessMm": 6,
+          "atMm": [
+            -24,
+            9.5,
+            8
+          ]
+        },
+        {
+          "triangle": 15,
+          "thicknessMm": 6,
+          "atMm": [
+            -24,
+            -3.5,
+            16
+          ]
+        },
+        {
+          "triangle": 18,
+          "thicknessMm": 6,
+          "atMm": [
+            -30,
+            -7.5,
+            8
+          ]
+        },
+        {
+          "triangle": 19,
+          "thicknessMm": 6,
+          "atMm": [
+            -30,
+            7.5,
+            16
+          ]
+        },
+        {
+          "triangle": 0,
+          "thicknessMm": 24,
+          "atMm": [
+            10,
+            -20.5,
+            0
+          ]
+        },
+        {
+          "triangle": 1,
+          "thicknessMm": 24,
+          "atMm": [
+            10,
+            -20.5,
+            24
+          ]
+        }
+      ],
+      "method": "inward-normal ray from sampled face centroids to nearest opposite surface (BVH accelerated)"
+    },
+    "material": {
+      "material": "pla",
+      "name": "PLA",
+      "densityGPerCm3": 1.24,
+      "nozzleTempC": [
+        190,
+        220
+      ],
+      "bedTempC": [
+        50,
+        65
+      ],
+      "shrinkagePct": 0.3,
+      "shrinkageCompensationScale": 1.0030090270812437,
+      "minWallMm": 0.8,
+      "maxOverhangDeg": 45,
+      "preview": {
+        "colorHex": "#d8d8d8",
+        "roughness": 0.55,
+        "metalness": 0,
+        "finish": "matte, visible layer lines"
+      },
+      "notes": "Easiest FDM material; low heat resistance."
+    },
+    "estimate": {
+      "filamentMassG": 8.4851712,
+      "layers": 120,
+      "layerHeightMm": 0.2,
+      "infillPct": 20,
+      "note": "Estimate only (solid-volume x shell/infill blend), not a slicer toolpath. Real mass/time come from the slicer."
+    }
+  }
+}

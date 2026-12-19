@@ -2,15 +2,17 @@
 
 Integrated MCP entry point: `server.ts` (`runMcpServer`, the callable
 `tools/portable-first.ts` dispatches `veltris mcp` to) wires the 8 core
-tools (`headless/mcp/`), 71 of the 77 scene tools below (6 exact
+tools (`headless/mcp/`), 74 of the 80 scene tools below (6 exact
 duplicates of core tools/protocol are not advertised — see
-`scene-adapter.ts`) and 5 geometry tools (`geometry-tools.ts` over
-`../meshrepair/` + `../optimise/`) onto one shared Engine. **84 tools**
+`scene-adapter.ts`), 6 geometry tools (`geometry-tools.ts` over
+`../meshrepair/` + `../optimise/`), 8 semantic tools
+(`semantic-tools.ts` over `../semantic/`) and 5 CAD tools
+(`../cad09/cad-tools.ts`) onto one shared Engine. **101 tools**
 advertised; reference in `docs/mcp.md`.
 
-AI-agent tool layer for Veltris Studio alpha.3 (Agent 2). **77 tools** over the
+AI-agent tool layer for Veltris Studio alpha.3 (Agent 2). **80 tools** over the
 existing headless engine (`headless/engine.ts`, protocol `veltris.headless/1`,
-129 native ops). Nothing here reimplements the engine — geometry, materials,
+135 native ops). Nothing here reimplements the engine — geometry, materials,
 rendering, animation and interchange all execute through native ops; this
 layer adds the agent-facing contract the raw op vocabulary lacks.
 
@@ -18,9 +20,12 @@ layer adds the agent-facing contract the raw op vocabulary lacks.
 
 | File | What |
 |---|---|
-| `server.ts` | Integrated MCP entry (`runMcpServer`, 84 tools, one shared Engine) |
+| `server.ts` | Integrated MCP entry (`runMcpServer`, 101 tools, one shared Engine; compact 4-tool default, `--full` for all 101) |
+| `semantic-tools.ts` | `semantic.*` MCP tools over `../semantic/` (alpha.5) |
+| `compact.ts` | Compact interface: 101 tools behind discover/call/batch/scene (485 o200k initial-schema tokens measured; see `docs/mcp.md`) |
+| `compact-bench.ts` | Schema-token / startup / dispatch-overhead benchmark (`bench:mcp-compact`) |
 | `scene-adapter.ts` | Scene registry → MCP `extraTools` adapter + dedupe list |
-| `geometry-tools.ts` | `geometry.diagnose/repair/optimise/lod/collision` MCP tools |
+| `geometry-tools.ts` | `geometry.diagnose/repair/optimise/lod/collision/boolean` MCP tools |
 | `scene-tools.ts` | `SceneTools` class + the full tool registry + `validateGlb` |
 | `geometry.ts` | Pure builders: extrusion, revolution, box cutter, custom-mesh validation, native-convention transforms, sRGB↔linear |
 | `index.ts` | Public exports |
@@ -72,7 +77,7 @@ Guarantees every mutating tool gives:
 - **Large reads** — `bigRead()` assembles `result_page` token chunks
   (e.g. `query_scene` on big scenes) transparently.
 
-## Tool catalogue (77)
+## Tool catalogue (80)
 
 - **scene (11)** list_tools, scene_create (blank or fork via `source`),
   scene_status, scene_stats, scene_validate, scene_save, scene_history,
@@ -142,7 +147,7 @@ Guarantees every mutating tool gives:
 - **validate_glb is structural** (header/JSON chunk/counts/names), not a full
   glTF validator; pair with export warnings + reopen for real assurance.
 - ~~**No MCP wire server yet**~~: integrated — `server.ts` serves this
-  registry over stdio JSON-RPC via `scene-adapter.ts` (71 of 77 tools;
+  registry over stdio JSON-RPC via `scene-adapter.ts` (74 of 80 tools;
   duplicates of core tools are not advertised).
 - Craft/model candidate compilers beyond material (mechanism, physics,
   character, loft/sweep `model_compile`) are not tool-wrapped; reachable via
@@ -157,7 +162,7 @@ Guarantees every mutating tool gives:
   `scene_create {source}` — originals are never edited in place.
 - Revision pinning is automatic; a stale-revision native error surfaces as a
   thrown `Error` with the native code — re-read `scene_stats` and retry.
-- `tools.raw(op, args)` is the documented escape hatch to all 129 native ops.
+- `tools.raw(op, args)` is the documented escape hatch to all 135 native ops.
 - Tests need the native core built (`core/target/release/veltris-core`) and
   `bun install` deps; they create throwaway sessions under `.veltris/`
   (gitignored). Run: `bun test mcp/scene-tools.test.ts`.

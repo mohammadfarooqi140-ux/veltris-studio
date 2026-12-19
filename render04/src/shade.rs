@@ -82,6 +82,16 @@ pub struct Scene {
     pub env: Vec<V>,
     pub ew: usize,
     pub eh: usize,
+    /// Box-filtered equirect mip chain (level 0 aliases env dimensions).
+    pub env_mips: Vec<(usize, usize, Vec<V>)>,
+    pub env_intensity: f32,
+    /// Exponential height fog in normalized scene units (bounding radius = 1).
+    /// Density 0 disables fog. Secondary rays are not fogged (approximation).
+    pub fog_density: f32,
+    pub fog_color: V,
+    pub fog_falloff: f32,
+    /// Hemisphere occlusion samples for the diffuse ambient term (1..=16).
+    pub ao_samples: u32,
     pub lut: [f32; 256],
     pub indirect: bool,
     pub transparent: bool,
@@ -143,16 +153,69 @@ fn panel_sample(l: &Light, center: V, offset: V, random: V, radius: f32) -> V {
 }
 
 impl Scene {
+    fn env_bilinear(&self, level: usize, d: V) -> V {
+        let (w, h, data) = if level == 0 || self.env_mips.is_empty() {
+            (self.ew, self.eh, &self.env)
+        } else {
+            let m = &self.env_mips[level.min(self.env_mips.len() - 1)];
+            (m.0, m.1, &m.2)
+        };
+        let u = d.2.atan2(d.0) / (2. * PI) + 0.5;
+        let v = d.1.clamp(-1., 1.).acos() / PI;
+        let fx = u * w as f32 - 0.5;
+        let fy = (v * h as f32 - 0.5).clamp(0., (h - 1) as f32);
+        let x0 = fx.floor() as i32;
+        let y0 = fy.floor() as usize;
+        let tx = fx - x0 as f32;
+        let ty = fy - y0 as f32;
+        let xa = x0.rem_euclid(w as i32) as usize;
+        let xb = (xa + 1) % w;
+        let ya = y0.min(h - 1);
+        let yb = (y0 + 1).min(h - 1);
+        let top = data[ya * w + xa].mix(data[ya * w + xb], tx);
+        let bot = data[yb * w + xa].mix(data[yb * w + xb], tx);
+        top.mix(bot, ty)
+    }
     fn environment(&self, d: V) -> V {
         if self.env.is_empty() {
             return self.horizon.mix(self.sky, 0.5 + 0.5 * d.1);
         }
-        let x = (d.2.atan2(d.0) / (2. * PI) + 0.5) * (self.ew as f32);
-        let y = d.1.clamp(-1., 1.).acos() / PI * (self.eh as f32);
-        self.env[(y as usize).min(self.eh - 1) * self.ew + x as usize % self.ew]
+        self.env_bilinear(0, d) * self.env_intensity
+    }
+    /// Roughness-blurred environment (trilinear over the box mip chain).
+    /// Approximation of a GGX prefilter: uniform UV blur, poles over-blurred.
+    fn environment_rough(&self, d: V, rough: f32) -> V {
+        if self.env.is_empty() || self.env_mips.len() <= 1 {
+            return self.environment(d);
+        }
+        let level = rough.clamp(0., 1.).powf(1.5) * (self.env_mips.len() - 1) as f32;
+        let lo = level.floor() as usize;
+        let hi = (lo + 1).min(self.env_mips.len() - 1);
+        let a = self.env_bilinear(lo, d);
+        let b = self.env_bilinear(hi, d);
+        a.mix(b, level - lo as f32) * self.env_intensity
     }
     fn irradiance(&self, n: V) -> V {
-        self.horizon.mix(self.sky, 0.5 + n.1 / 3.) // hemispheric env fit prepared by caller
+        if self.env.is_empty() {
+            self.horizon.mix(self.sky, 0.5 + n.1 / 3.) // hemispheric env fit prepared by caller
+        } else {
+            self.environment_rough(n, 1.)
+        }
+    }
+    /// Analytic exponential height fog along a primary ray segment.
+    fn fogged(&self, color: V, ray: Ray, dist: f32) -> V {
+        if self.fog_density <= 0. {
+            return color;
+        }
+        let base = self.fog_density * (-self.fog_falloff * ray.o.1).exp();
+        let k = self.fog_falloff * ray.d.1;
+        let optical = if k.abs() < 1e-6 {
+            base * dist
+        } else {
+            base * (1. - (-k * dist).exp()) / k
+        };
+        let f = 1. - (-optical.max(0.)).exp();
+        color.mix(self.fog_color, f.clamp(0., 1.))
     }
     fn visible(&self, ray: Ray, t: f32) -> f32 {
         let v = self.bvh.visit(ray, t, true);
@@ -199,7 +262,9 @@ impl Scene {
             return if primary && self.transparent {
                 (ZERO, 0.)
             } else if primary {
-                (self.bg.unwrap_or_else(|| self.environment(d)), 1.)
+                // Background treated as 8 scene radii away for fog purposes,
+                // so an HDRI sky hazes instead of being replaced outright.
+                (self.fogged(self.bg.unwrap_or_else(|| self.environment(d)), ray, 8.), 1.)
             } else {
                 (self.environment(d), 1.)
             };
@@ -356,20 +421,36 @@ impl Scene {
             }
         }
         if diff.high() > 0.001 {
-            let (x, y) = rng.disk();
-            let z = (1. - x * x - y * y).max(0.).sqrt();
-            let d = (t * x + b * y + n * z).unit();
-            let r = Ray { o: offset, d };
             let ambient = if gi && left > 0 {
-                self.trace(r, rng, left - 1, false, false).0
+                let (x, y) = rng.disk();
+                let z = (1. - x * x - y * y).max(0.).sqrt();
+                let d = (t * x + b * y + n * z).unit();
+                self.trace(Ray { o: offset, d }, rng, left - 1, false, false).0
             } else if primary {
-                let h = self.bvh.visit(r, 0.50, false);
-                let ao = if h.index == usize::MAX {
-                    1.
-                } else {
-                    0.20 + 0.80 * (h.t * 2.).sqrt()
-                };
-                self.irradiance(n) * ao
+                // Cosine-weighted hemisphere occlusion, averaged over
+                // ao_samples directions. With an HDRI the ambient term
+                // integrates the blurred environment along each sample
+                // direction; otherwise the fitted hemisphere is used.
+                let count = self.ao_samples.clamp(1, 16);
+                let mut sum = ZERO;
+                for _ in 0..count {
+                    let (x, y) = rng.disk();
+                    let z = (1. - x * x - y * y).max(0.).sqrt();
+                    let d = (t * x + b * y + n * z).unit();
+                    let h = self.bvh.visit(Ray { o: offset, d }, 0.50, false);
+                    let ao = if h.index == usize::MAX {
+                        1.
+                    } else {
+                        0.20 + 0.80 * (h.t * 2.).clamp(0., 1.).sqrt()
+                    };
+                    let lit = if self.env.is_empty() {
+                        self.irradiance(n)
+                    } else {
+                        self.environment_rough(d, 0.85)
+                    };
+                    sum = sum + lit * ao;
+                }
+                sum / count as f32
             } else {
                 self.irradiance(n) * 0.75
             };
@@ -407,7 +488,7 @@ impl Scene {
             {
                 self.trace(r, rng, left - 1, false, false).0
             } else {
-                self.environment(reflection)
+                self.environment_rough(reflection, rough)
             };
             color = color + refl * f * (1. - 0.55 * a);
             if let Some(dir) = transmitted {
@@ -444,9 +525,43 @@ impl Scene {
                 k * k * (3. - 2. * k),
             );
         }
+        if primary {
+            let dist = if ground { limit } else { h.t };
+            color = self.fogged(color, ray, dist);
+        }
         (color, 1.)
     }
 }
+
+/// Box-filtered equirect mip chain (longitude wrap, latitude clamp).
+pub fn build_env_mips(env: &[V], ew: usize, eh: usize) -> Vec<(usize, usize, Vec<V>)> {
+    let mut levels = vec![(ew, eh, env.to_vec())];
+    while levels.len() < 12 {
+        let (pw, ph, prev) = levels.last().unwrap();
+        if *pw == 1 && *ph == 1 {
+            break;
+        }
+        let w = (*pw).div_ceil(2).max(1);
+        let h = (*ph).div_ceil(2).max(1);
+        let mut data = vec![ZERO; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = ZERO;
+                for dy in 0..2 {
+                    let sy = (y * 2 + dy).min(ph - 1);
+                    for dx in 0..2 {
+                        let sx = (x * 2 + dx) % pw;
+                        acc = acc + prev[sy * pw + sx];
+                    }
+                }
+                data[y * w + x] = acc / 4.;
+            }
+        }
+        levels.push((w, h, data));
+    }
+    levels
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,6 +633,12 @@ mod tests {
             env: vec![],
             ew: 0,
             eh: 0,
+            env_mips: vec![],
+            env_intensity: 1.,
+            fog_density: 0.,
+            fog_color: ZERO,
+            fog_falloff: 0.,
+            ao_samples: 1,
             lut: [0.; 256],
             indirect: false,
             transparent: false,
@@ -563,5 +684,62 @@ mod tests {
         };
         assert_eq!(map.sample(V(-0.75, 2., 0.), None), V(1., 0., 0.));
         assert_eq!(map.sample(V(0., 0., 0.), None), V(0.5, 0.5, 0.));
+    }
+
+    #[test]
+    fn env_bilinear_wrap_and_rough_mips() {
+        // 4x2 panorama: red east (+X), green north-east, blue west, white south-west.
+        let env = vec![
+            V(1., 0., 0.), V(0., 1., 0.), V(0., 0., 1.), V(1., 1., 1.),
+            V(1., 0., 0.), V(0., 1., 0.), V(0., 0., 1.), V(1., 1., 1.),
+        ];
+        let mut scene = slab(0., 0., -1.);
+        scene.env_mips = build_env_mips(&env, 4, 2);
+        scene.env = env;
+        scene.ew = 4;
+        scene.eh = 2;
+        // Equator toward +X sits between texels 3 (white, wrapped) and 0 (red)
+        // at u=0.5 -> x=1.5: halfway between green(1) and blue(2) columns.
+        let c = scene.environment(V(1., 0., 0.));
+        assert!((c.0).abs() < 1e-6 && (c.1 - 0.5).abs() < 1e-6 && (c.2 - 0.5).abs() < 1e-6, "{c:?}");
+        // Seam continuity: directions either side of atan2 wrap agree closely.
+        let a = scene.environment(V(-1., 0., 0.001).unit());
+        let b = scene.environment(V(-1., 0., -0.001).unit());
+        assert!((a - b).mag() < 0.01, "{a:?} {b:?}");
+        // Fully rough sample approaches the panorama mean (0.5, 0.5, 0.5).
+        let rough = scene.environment_rough(V(1., 0., 0.), 1.);
+        assert!((rough - V(0.5, 0.5, 0.5)).mag() < 0.05, "{rough:?}");
+        // Constant env is exact at any roughness; intensity scales linearly.
+        scene.env = vec![V(0.2, 0.4, 0.6); 8];
+        scene.env_mips = build_env_mips(&scene.env.clone(), 4, 2);
+        scene.env_intensity = 2.;
+        let c = scene.environment_rough(V(0.3, 0.8, -0.5).unit(), 0.7);
+        assert!((c - V(0.4, 0.8, 1.2)).mag() < 1e-6, "{c:?}");
+        assert!((scene.irradiance(V(0., 1., 0.)) - V(0.4, 0.8, 1.2)).mag() < 1e-6);
+    }
+    #[test]
+    fn height_fog_analytic() {
+        let mut scene = slab(0., 0., -1.);
+        let ray = Ray { o: V(0., 0., 0.), d: V(0., 0., -1.) };
+        assert_eq!(scene.fogged(V(1., 0., 0.), ray, 10.), V(1., 0., 0.)); // density 0 = identity
+        scene.fog_density = 0.5;
+        scene.fog_color = V(0., 0., 1.);
+        let near = scene.fogged(V(1., 0., 0.), ray, 0.1);
+        let far = scene.fogged(V(1., 0., 0.), ray, 10.);
+        assert!(near.0 > 0.9 && far.2 > 0.99 && far.0 < 0.01);
+        // Looking up through thinning fog accumulates less than looking down.
+        scene.fog_falloff = 1.;
+        let up = scene.fogged(V(1., 0., 0.), Ray { o: ZERO, d: V(0., 1., 0.) }, 4.);
+        let down = scene.fogged(V(1., 0., 0.), Ray { o: ZERO, d: V(0., -1., 0.) }, 4.);
+        assert!(up.0 > down.0 + 0.2, "{up:?} {down:?}");
+        // Primary background hazes toward fog colour; transparent stays clear.
+        scene.fog_falloff = 0.;
+        scene.sky = V(1., 1., 1.);
+        scene.horizon = V(1., 1., 1.);
+        let miss = Ray { o: V(0., 5., 0.), d: V(0., 1., 0.) };
+        let bg = scene.trace(miss, &mut Rng(1), 0, true, false).0;
+        assert!(bg.2 > 0.9 && bg.0 < 0.1, "{bg:?}");
+        scene.transparent = true;
+        assert_eq!(scene.trace(miss, &mut Rng(1), 0, true, false), (ZERO, 0.));
     }
 }

@@ -132,7 +132,7 @@ export function renderProFrame(scene:ScenePacket,options:ProOptions={},hooks:Pro
    requireThat(performance.now()<deadline,'time budget reached')
  }
  check();requireThat(rayAvailable(),'build the offline worker with cargo build --locked --release --manifest-path render04/Cargo.toml')
- const {preset='draft',spp,bounces,exposure,whiteBalance,lights,floor=true,denoise=true,floorColor=[.18,.19,.22],top=[.30,.36,.47],bottom=[.08,.075,.07],background,aperture=0,focusDistance,tone='filmic',env,timeLimitMs,seed=42,indirect=false,adaptive=0,batch,...view}=options
+ const {preset='draft',spp,bounces,exposure,whiteBalance,lights,floor=true,denoise=true,floorColor=[.18,.19,.22],top=[.30,.36,.47],bottom=[.08,.075,.07],background,aperture=0,focusDistance,tone='filmic',env,envIntensity=1,fog,aoSamples=1,timeLimitMs,seed=42,indirect=false,adaptive=0,batch,...view}=options
  requireThat(preset==='draft'||preset==='balanced'||preset==='studio','unknown preset')
  requireThat(tone==='filmic'||tone==='neutral','unknown tone')
  requireThat(typeof denoise==='boolean'&&typeof floor==='boolean'&&typeof indirect==='boolean','expected boolean')
@@ -156,7 +156,7 @@ export function renderProFrame(scene:ScenePacket,options:ProOptions={},hooks:Pro
    const pos=(x:number[])=>xyz(new T.Vector3().fromArray(vec(x,-1e12,1e12,'vector')).sub(c).divideScalar(r))
    const axis=(x:number[])=>vec(x,-1e12,1e12,'axis').map(y=>y/r)
    const out=new Writer()
-   out.u(0x322e3452); // little-endian R4.2: keep in sync with src/main.rs
+   out.u(0x332e3452); // little-endian R4.3: keep in sync with src/main.rs
    out.u(width);out.u(height);out.u(0);out.u(0);out.u(depth);out.u(integer(seed,0,4294967295,'seed'))
    out.u(0);out.f(valid(adaptive,0,.5,'adaptive'))
    const right=new T.Vector3(),up=new T.Vector3(),back=new T.Vector3()
@@ -176,7 +176,14 @@ export function renderProFrame(scene:ScenePacket,options:ProOptions={},hooks:Pro
      sky=fit.sky;horizon=fit.horizon;lightingCache=fit.lightingCache
    }
    const lightingMs=performance.now()-beginLighting
-   out.u(+denoise);out.v(sky);out.v(horizon)
+   valid(envIntensity,0,16,'envIntensity')
+   const fogDensity=valid(fog?.density??0,0,4,'fog density')
+   const fogColor=vec(fog?.color??[.62,.68,.76])
+   const fogFalloff=valid(fog?.heightFalloff??0,0,8,'fog heightFalloff')
+   integer(aoSamples,1,16,'aoSamples 1..16')
+   out.u(+denoise)
+   out.f(fogDensity);out.v(fogColor);out.f(fogFalloff);out.u(aoSamples);out.f(envIntensity)
+   out.v(sky);out.v(horizon)
    out.u(background?1:0);if(background)out.v(vec(background))
    out.u(+floor);if(floor){out.f((sel.all.min.y-c.y)/r-1e-5);out.v(vec(floorColor))}
    out.u(+indirect);out.u(+cfg.transparent)
@@ -233,7 +240,7 @@ export function renderProFrame(scene:ScenePacket,options:ProOptions={},hooks:Pro
       if(job.status===2)throw Error('Ray: time budget reached')
       if(job.status===5)throw Error('Ray: '+job.stderr.toString().trim())
       if(job.status===4)throw Error('Ray: no nondegenerate triangles')
-      requireThat(job.status===0&&job.stdout.length===pixels*16,'worker rejected packet or returned incomplete data. Check scene and rebuild with cargo build --locked --release --manifest-path render04/Cargo.toml (expected protocol R4.2)')
+      requireThat(job.status===0&&job.stdout.length===pixels*16,'worker rejected packet or returned incomplete data. Check scene and rebuild with cargo build --locked --release --manifest-path render04/Cargo.toml (expected protocol R4.3)')
       const [prep,duration,tree,mem,rays,trace,after,transfer,all,boxes,prims]=job.stderr.toString().trim().split(/\s+/).map(Number)
       requireThat([prep,duration,tree,mem,rays].every(x=>Number.isSafeInteger(x)&&x>=0)&&rays>0&&rays<=pixels*size,'invalid worker telemetry')
       buildMs+=prep/1000;nativeMs+=duration/1000;nodes=tree;bvhBytes=mem;samples+=rays;passes++
@@ -263,7 +270,7 @@ export function renderProFrame(scene:ScenePacket,options:ProOptions={},hooks:Pro
    const displayMs=performance.now()-displayStart
    const measured=instrumented?{traceMs,denoiseMs,transferMs,visits,boxTests,triangleTests}:
       {traceMs:null,denoiseMs:null,transferMs:null,visits:null,boxTests:null,triangleTests:null}
-   return {rgba,linearRGB,width,height,stats:{...measured,displayMs,lightingMs,lightingCache,backend,protocol:'R4.2',triangles:sel.triangles,vertices:sel.vertices,objects:sel.items.length,materials:mids.length,preset,spp:count,bounces:depth,lights:rig.length,samples,passes,indirect,denoise,adaptive,packetBytes:input.length,texturePixels:4194304-budget.pixels,nodes,bvhBytes,setupMs,buildMs,nativeMs,elapsedMs:performance.now()-now,rssBytes:process.memoryUsage().rss,issues:issues.length,camera:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray()}}
+   return {rgba,linearRGB,width,height,stats:{...measured,displayMs,lightingMs,lightingCache,backend,protocol:'R4.3',triangles:sel.triangles,vertices:sel.vertices,objects:sel.items.length,materials:mids.length,preset,spp:count,bounces:depth,lights:rig.length,samples,passes,indirect,denoise,adaptive,fogDensity,aoSamples,envIntensity,packetBytes:input.length,texturePixels:4194304-budget.pixels,nodes,bvhBytes,setupMs,buildMs,nativeMs,elapsedMs:performance.now()-now,rssBytes:process.memoryUsage().rss,issues:issues.length,camera:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray()}}
  }finally{stage.clear()}
 }
 

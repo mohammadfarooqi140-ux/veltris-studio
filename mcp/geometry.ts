@@ -31,9 +31,8 @@ export function boxMesh(center: V3, size: V3): MeshData {
 /**
  * Extrude a simple 2D polygon (XZ plane, [x,z] pairs) vertically by `height`.
  * Polygon must be simple (non-self-intersecting); winding is normalised so the
- * top face points +Y. Caps are fan-triangulated from vertex 0, so concave
- * polygons need a vertex ordering where the fan stays inside (star-shaped
- * w.r.t. vertex 0) — documented limit, sides are always exact.
+ * top face points +Y. Caps are ear-clipped, so concave profiles cap
+ * correctly. For holes, taper or twist use the native create_extrusion op.
  */
 export function extrudePolygon(profile: [number, number][], height: number, baseY = 0): MeshData {
   if (!Array.isArray(profile) || profile.length < 3) throw new Error('profile needs >= 3 [x,z] points');
@@ -57,9 +56,34 @@ export function extrudePolygon(profile: [number, number][], height: number, base
     ...ordered.map(([x, z]): V3 => [x, y1, z]),
   ];
   const faces: number[][] = [];
-  for (let i = 1; i < n - 1; i++) {
-    faces.push([0, i + 1, i]);              // bottom, normal -Y (for height > 0)
-    faces.push([n, n + i, n + i + 1]);      // top, normal +Y
+  // Ear-clip the cap (ordered is clockwise in xz, so ears turn clockwise).
+  const cross = (a: number, b: number, c: number) =>
+    (ordered[b]![0] - ordered[a]![0]) * (ordered[c]![1] - ordered[a]![1]) -
+    (ordered[b]![1] - ordered[a]![1]) * (ordered[c]![0] - ordered[a]![0]);
+  const live = ordered.map((_, i) => i);
+  const capTris: [number, number, number][] = [];
+  while (live.length > 3) {
+    const m = live.length;
+    let clipped = false;
+    for (let i = 0; i < m; i++) {
+      const a = live[(i + m - 1) % m]!, b = live[i]!, c = live[(i + 1) % m]!;
+      if (cross(a, b, c) >= -1e-14) continue;
+      const blocked = live.some((d) => d !== a && d !== b && d !== c &&
+        cross(a, b, d) <= 1e-14 && cross(b, c, d) <= 1e-14 && cross(c, a, d) <= 1e-14);
+      if (blocked) continue;
+      capTris.push([a, b, c]);
+      live.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) throw new Error('profile polygon is not simple (cap triangulation failed)');
+  }
+  if (cross(live[0]!, live[1]!, live[2]!) >= -1e-14)
+    throw new Error('profile polygon is not simple (degenerate cap ear)');
+  capTris.push([live[0]!, live[1]!, live[2]!]);
+  for (const [a, b, c] of capTris) {
+    faces.push([c, b, a]);                  // bottom, normal -Y (for height > 0)
+    faces.push([n + a, n + b, n + c]);      // top, normal +Y
   }
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;

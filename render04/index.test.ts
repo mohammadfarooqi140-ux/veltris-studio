@@ -11,7 +11,7 @@ ray('ray: CPU, deterministic, alpha, reflective/transparent transport, stable so
  const scene=stillLife(),before=JSON.stringify(scene)
  expect(rayFingerprint()).toMatch(/^[a-f0-9]{64}$/)
  const a=renderPro(scene,base)
- expect(a.stats.protocol).toBe('R4.2')
+ expect(a.stats.protocol).toBe('R4.3')
  const b=renderPro(scene,base)
  expect(sum(a.bytes)).toBe(sum(b.bytes));expect(a.stats.triangles).toBe(10956)
  expect(a.stats.nodes).toBeGreaterThan(10)
@@ -42,3 +42,26 @@ ray('ray: bounded inputs and rejection of unsupported modes',()=>{
  }
  expect(()=>renderPro(scene,base,{cancelled:()=>true})).toThrow(/cancelled/)
 },30000)
+
+ray('ray alpha7: height fog, env intensity, AO samples, malformed fog',()=>{
+ const scene=stillLife()
+ const clear=renderPro(scene,base)
+ const fogged=renderPro(scene,{...base,fog:{density:1.2,color:[.9,.1,.1],heightFalloff:.5}})
+ expect(sum(fogged.bytes)).not.toBe(sum(clear.bytes))
+ expect(fogged.stats.fogDensity).toBe(1.2)
+ // Heavy fog pulls the frame toward the fog colour: red channel dominates.
+ const px=decodePng(fogged.bytes).pixels
+ let r=0,g=0
+ for(let i=0;i<px.length;i+=4){r+=px[i];g+=px[i+1]}
+ expect(r).toBeGreaterThan(g*1.4)
+ const env={width:2,height:2,rgb:new Float32Array(12).fill(.8)}
+ const dim=renderPro(scene,{...base,env,envIntensity:0})
+ const bright=renderPro(scene,{...base,env,envIntensity:3})
+ expect(sum(dim.bytes)).not.toBe(sum(bright.bytes))
+ const ao=renderPro(scene,{...base,aoSamples:8})
+ const ao2=renderPro(scene,{...base,aoSamples:8})
+ expect(sum(ao.bytes)).toBe(sum(ao2.bytes)) // deterministic
+ expect(ao.stats.aoSamples).toBe(8)
+ for(const o of [{...base,fog:{density:-1}},{...base,fog:{density:99}},{...base,fog:{density:.5,color:[1,2]}},{...base,aoSamples:0},{...base,aoSamples:17},{...base,envIntensity:Infinity}])
+  expect(()=>renderPro(scene,o as ProOptions)).toThrow()
+},60000)

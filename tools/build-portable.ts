@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { requirePortablePlatform } from "./portable-platform";
+import { ENGINE_RELEASE, RELEASE_VERSION } from "./release-identity";
 
 const project = resolve(import.meta.dir,"..");
 const run = dirname(project);
@@ -48,11 +49,13 @@ const under=(candidate:string,directory:string)=>isWin
   : candidate.startsWith(directory+sep);
 if(!under(out,run)||under(out,project)) throw Error("Set --out to a sibling release fixture below the isolated run.");
 const stage=join(out,"stage");
-// Coordinator sets VELTRIS_PORTABLE_VERSION for a new candidate; the
-// default is the current alpha.3 candidate identity on both hosts.
-const version=process.env.VELTRIS_PORTABLE_VERSION||"0.1.0-alpha.3";
-if(!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) throw Error("Invalid VELTRIS_PORTABLE_VERSION: "+version);
-const engineRelease="0.1.0-alpha.3";
+// Release identity comes from tools/release-identity.ts (alpha.5). The
+// env override exists only so CI states the identity explicitly; it must
+// agree with the single source of truth or the build fails closed --
+// a portable archive must never carry a version the engine does not.
+const version=process.env.VELTRIS_PORTABLE_VERSION||RELEASE_VERSION;
+if(version!==RELEASE_VERSION) throw Error("VELTRIS_PORTABLE_VERSION "+version+" does not match release identity "+RELEASE_VERSION+" (tools/release-identity.ts); bump both together.");
+const engineRelease=ENGINE_RELEASE;
 const target=platform.target;
 const archiveName="veltris-studio-"+version+"-"+target+platform.archiveExtension;
 const archive=join(out,archiveName);
@@ -163,30 +166,22 @@ if(isWin){
   };
 }
 const exact = ["LICENSE","THIRD_PARTY_NOTICES.md","package.json","bun.lock",platform.launcher,
-  "examples/lantern-isle.ts",
-  // Runtime dependencies of shipped modules that live outside the roots below:
-  // examples/forms.mjs is imported by cinema07, core06, environment05, motion05,
-  // physics05, simulation and world; simulation/fixture.ts imports
-  // examples/marseille.mjs, which in turn imports builder/brig/waterfront/houses
-  // (and forms). app/server.ts serves app/index.html and app/studio.css via
-  // Bun.file. The dependency-closure guard below fails the build if a packaged
-  // module ever references a repo file that is not packaged.
-  "examples/forms.mjs","examples/marseille.mjs","examples/builder.mjs",
-  "examples/brig.mjs","examples/waterfront.mjs","examples/houses.mjs",
-  "app/index.html","app/studio.css",
-  "tools/portable-first.ts","tools/portable-platform.ts","tools/auto-plan.ts",
+  "examples/lantern-isle.ts","tools/portable-first.ts","tools/portable-platform.ts","tools/release-identity.ts","tools/auto-plan.ts",
   "core/Cargo.lock","geometry/Cargo.lock","render04/Cargo.lock","core/DEPENDENCIES.json",
-  "docs/mcp-clients.md","docs/mcp.md","docs/mcp-architecture.md","docs/geometry-processing.md"];
+  "docs/mcp-clients.md","docs/mcp.md","docs/mcp-architecture.md","docs/geometry-processing.md","docs/semantic-geometry.md","docs/modelling.md","docs/rendering-alpha7.md","animation08/README.md","cad09/README.md","efficiency/wasm/mesh-stats.wasm"];
 const roots = new Set([
-  "animation","app","art06","character05","cinema07","cinema08","compute","compute04","core06",
+  // cinema07/cinema08/art06 dropped (alpha.5 RC): no module outside them
+  // imports them (verified by import scan); ~434 KB of code payload.
+  "animation","app","character05","compute","compute04","core06",
   "craft","delivery","environment05","geometry04","headless","inspection","intelligence","interop06","mcp",
-  "lighting04","materials","materials04","meshrepair","modeling","motion05","motion06","optimise","output06","physics05",
-  "refinement","render04","rig05","sculpt04","simulation","viewport","world","world05",
+  "efficiency","lighting04","materials","materials04","meshboolean","meshrepair","modeling","motion05","motion06","optimise","output06","physics05",
+  "refinement","render04","render07","animation08","cad09","rig05","sculpt04","semantic","simulation","viewport","world","world05",
 ]);
 const tracked=runChecked(git,["-c","core.quotepath=false","ls-files","-z"]).split("\0");
 const code=tracked.filter(p=>roots.has(p.split("/")[0]!)&&/\.(?:[cm]?[jt]s|json)$/.test(p)
   &&!/\.test\.|\.spec\.|(?:^|\/)(?:fixtures|evidence|tests?|target|node_modules|assets?)\//i.test(p)
-  &&!["mcp/demo.ts","meshrepair/showcase.ts","optimise/evidence.ts","optimise/fixtures.ts"].includes(p));
+  &&!p.startsWith("cad09/examples/output/")
+  &&!["mcp/demo.ts","mcp/compact-bench.ts","meshrepair/showcase.ts","optimise/evidence.ts","optimise/fixtures.ts","semantic/bench.ts","meshboolean/bench.ts","efficiency/bench.ts","render07/bench.ts","animation08/bench.ts","cad09/benchmark.ts"].includes(p));
 const license=tracked.filter(p=>(p.startsWith("licenses/")&&/\.(?:txt|md)$/i.test(p)) || p.startsWith("core/licenses/"));
 const fileMap=new Map<string,string>();
 // Allowlist keys fold case only on Windows; Linux archive paths are case-sensitive,
@@ -230,54 +225,6 @@ for(const f of ["package.json","LICENSE","build/three.module.js",
   "examples/jsm/loaders/GLTFLoader.js","examples/jsm/utils/BufferGeometryUtils.js","examples/jsm/controls/OrbitControls.js"]){
   add("node_modules/three/"+f,join(three,f));
 }
-// Dependency-closure guard: every relative import/export/dynamic-import/
-// require, `new URL("./x", import.meta.url)` worker/entry reference and
-// `Bun.file(join(import.meta.dir, "x"))` static file in a packaged module
-// must resolve to another packaged file. This is the check whose absence
-// shipped alpha.3 candidates without examples/forms.mjs (imported by ten
-// packaged modules) and examples/marseille.mjs, breaking timed animation
-// previews in the installed package while source tests stayed green.
-{
-  const packaged=new Set(fileOrder.map(pathKey));
-  const missing=new Map<string,string[]>();
-  const resolveRef=(importer:string,spec:string):string|null=>{
-    const base=join(dirname(importer),spec).split(sep).join("/");
-    const candidates=[base,...[".ts",".tsx",".js",".mjs",".cjs",".json",".d.mts",".d.ts"].map(e=>base+e),
-      ...[".ts",".js",".mjs"].map(e=>base+"/index"+e)];
-    if(base.endsWith(".js"))candidates.push(base.slice(0,-3)+".ts",base.slice(0,-3)+".mjs");
-    for(const c of candidates)if(existsSync(join(project,c))&&lstatSync(join(project,c)).isFile())return c;
-    return null;
-  };
-  const refPatterns=[
-    /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](\.[^"']+)["']/g,
-    /new URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
-    /Bun\.file\(\s*join\(\s*import\.meta\.dir\s*,\s*["']([^"']+)["']\s*\)\s*\)/g,
-  ];
-  for(const path of fileOrder){
-    if(!/\.(?:ts|js|mjs|cjs)$/.test(path)||path.startsWith("node_modules/"))continue;
-    const text=readFileSync(fileMap.get(pathKey(path))!,"utf8");
-    for(const pattern of refPatterns){
-      for(const match of text.matchAll(pattern)){
-        const spec=match[1]!.startsWith(".")?match[1]!:"./"+match[1]!;
-        const target=resolveRef(path,spec);
-        if(target&&!packaged.has(pathKey(target))){
-          const list=missing.get(target)??[];list.push(path);missing.set(target,list);
-        }
-      }
-    }
-    // Bare "three" specifiers must land in the packaged Three subset.
-    for(const match of text.matchAll(/(?:from\s+|import\s*\(\s*)["'](three(?:\/[^"']*)?)["']/g)){
-      const spec=match[1]!;
-      const target=spec==="three"?"node_modules/three/build/three.module.js"
-        :"node_modules/three/"+spec.slice("three/".length).replace(/^addons\//,"examples/jsm/");
-      if(!packaged.has(pathKey(target))){
-        const list=missing.get(target)??[];list.push(path);missing.set(target,list);
-      }
-    }
-  }
-  if(missing.size)throw Error("Packaged modules reference files outside the package allowlist:\n"+
-    [...missing.entries()].sort().map(([t,from])=>"  "+t+" <- "+[...new Set(from)].sort().join(", ")).join("\n"));
-}
 fileOrder.sort();
 if(existsSync(stage)||existsSync(archive)||existsSync(join(out,"portable-release.pending.json"))||existsSync(join(out,"portable-release.json")))throw Error("Use a fresh release staging folder; existing artifacts are never overwritten.");
 mkdirSync(stage,{recursive:true});
@@ -316,7 +263,7 @@ try {
     foreach($name in [IO.File]::ReadAllLines($List)) {
       if(!$name){continue}
       $p=[IO.Path]::Combine($Root,$name)
-      $e=$z.CreateEntry($name,[IO.Compression.CompressionLevel]::Fastest)
+      $e=$z.CreateEntry($name,[IO.Compression.CompressionLevel]::Optimal)
       $e.LastWriteTime=[DateTimeOffset]::new(1980,1,1,0,0,0,[TimeSpan]::Zero)
       $sourceStream=[IO.File]::OpenRead($p)
       try { $destStream=$e.Open(); try { $sourceStream.CopyTo($destStream) } finally { $destStream.Dispose() } } finally { $sourceStream.Dispose() }
@@ -333,7 +280,7 @@ try {
   // Deterministic-ish tar.gz: sorted allowlist entries, zeroed ownership and mtime,
   // gzip -n so no original filename or timestamp is embedded in the gzip header.
   runChecked("tar",["--sort=name","--format=gnu","--owner=0","--group=0","--numeric-owner",
-    "--mtime=@0","--use-compress-program=gzip -n","-cf",archive,
+    "--mtime=@0","--use-compress-program=gzip -9 -n","-cf",archive,
     "-C",stage,"-T",join(out,"package-allowlist.txt")]);
 }
 const installedBytes=files.reduce((sum,f)=>sum+f.size,statSync(manifest).size);

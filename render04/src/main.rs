@@ -61,7 +61,7 @@ impl<'a> Input<'a> {
         let ew = self.u(4096);
         let eh = self.u(2048);
         assert!(ew * eh <= 2097152);
-        let env = (0..ew * eh).map(|_| self.v()).collect();
+        let env: Vec<V> = (0..ew * eh).map(|_| self.v()).collect();
         let lights = (0..self.u(12))
             .map(|_| {
                 let center = self.v();
@@ -146,9 +146,19 @@ impl<'a> Input<'a> {
             horizon,
             bg,
             floor,
+            env_mips: if ew > 0 && eh > 0 {
+                build_env_mips(&env, ew, eh)
+            } else {
+                vec![]
+            },
             env,
             ew,
             eh,
+            env_intensity: 1.,
+            fog_density: 0.,
+            fog_color: ZERO,
+            fog_falloff: 0.,
+            ao_samples: 1,
             lut,
             indirect,
             transparent,
@@ -276,7 +286,7 @@ fn main() {
         .unwrap();
     assert!(bytes.len() <= 192 * 1024 * 1024);
     let mut src = Input(&bytes);
-    if bytes.len() < 4 || src.bytes(4) != b"R4.2" {
+    if bytes.len() < 4 || src.bytes(4) != b"R4.3" {
         eprintln!("renderer protocol mismatch: rebuild with cargo build --locked --release --manifest-path render04/Cargo.toml");
         std::process::exit(3)
     }
@@ -298,7 +308,22 @@ fn main() {
     let aperture = src.f();
     let focus = src.f();
     let filter = src.u(1) > 0;
-    let scene = src.scene();
+    // R4.3 additions: fog, AO samples, environment intensity.
+    let fog_density = src.f();
+    assert!((0. ..=4.).contains(&fog_density));
+    let fog_color = src.v();
+    let fog_falloff = src.f();
+    assert!((0. ..=8.).contains(&fog_falloff));
+    let ao_samples = src.u(16);
+    assert!(ao_samples >= 1);
+    let env_intensity = src.f();
+    assert!((0. ..=16.).contains(&env_intensity));
+    let mut scene = src.scene();
+    scene.fog_density = fog_density;
+    scene.fog_color = fog_color;
+    scene.fog_falloff = fog_falloff;
+    scene.ao_samples = ao_samples as u32;
+    scene.env_intensity = env_intensity;
     drop(bytes);
     let setup = start.elapsed();
     let nx = right.unit();

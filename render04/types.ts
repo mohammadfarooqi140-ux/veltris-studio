@@ -19,6 +19,16 @@ export type ProOptions = InspectOptions & {
   focusDistance?: number
   tone?: 'filmic' | 'neutral'
   env?: { width:number; height:number; rgb:Float32Array }
+  /** Multiplier on HDRI radiance (default 1). */
+  envIntensity?: number
+  /**
+   * Exponential height fog. Density is per scene bounding radius
+   * (the worker normalizes scenes to radius 1), so density 0.5 means
+   * ~39% fog at one radius. heightFalloff > 0 thins fog with altitude.
+   */
+  fog?: { density:number; color?:V3; heightFalloff?:number }
+  /** Hemisphere AO samples for diffuse ambient, 1..16 (default 1; spp also averages AO). */
+  aoSamples?: number
   timeLimitMs?: number
   seed?: number
   /** One diffuse path continuation (not a full path tracer). */

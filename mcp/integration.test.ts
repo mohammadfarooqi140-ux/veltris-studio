@@ -70,13 +70,13 @@ function brokenSphere() {
   return { name: 'broken-sphere', positions, indices: broken };
 }
 
-test('integrated server advertises 84 unique tools, duplicates removed', async () => {
+test('integrated server advertises 101 unique tools, duplicates removed', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     const init = await initialize(app);
     expect((init.serverInfo as JsonObject).name).toBe('veltris-studio');
-    expect((init.serverInfo as JsonObject).version).toBe('0.1.0-alpha.3');
+    expect((init.serverInfo as JsonObject).version).toBe('0.1.0-alpha.5');
     const names: string[] = [];
     let cursor: string | undefined;
     do {
@@ -98,7 +98,7 @@ test('integrated server advertises 84 unique tools, duplicates removed', async (
 
 test('geometry tools diagnose, repair, optimise, LOD and collide a broken mesh', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     const mesh = brokenSphere();
@@ -159,7 +159,7 @@ test('geometry tools diagnose, repair, optimise, LOD and collide a broken mesh',
 
 test('core and scene tools share one scene: create, build, render, save, export', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     await call(app, 'project.create', { name: 'integration-scene', brief: 'a box on a plinth' });

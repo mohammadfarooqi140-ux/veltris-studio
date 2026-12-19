@@ -6,11 +6,11 @@ const repo = resolve(import.meta.dir, "..");
 const read = (path: string) => readFileSync(resolve(repo, path), "utf8");
 const info = () => JSON.parse(read("docs/portable-quick-start.json"));
 
-// The published portable prerelease is v0.1.0-alpha.3 (Windows x64 +
-// Ubuntu 24.04 x64, schema-2 machine entry), the consolidated MCP +
-// geometry release (alpha.4 was an internal milestone, never a separate
-// release). The alpha.2 wording this test used to pin was superseded
-// when alpha.3 published.
+// The published portable prerelease is v0.1.0-alpha.2 (Windows x64 +
+// Ubuntu 24.04 x64, schema-2 machine entry). The alpha.1-p1rc1 wording
+// this test used to pin was superseded when alpha.2 published; the
+// alpha.5 candidate is unreleased and must not appear here as a download
+// until its assets, sizes and hashes are recorded and verified.
 test("the portable instructions use the same one-prompt wording and link the published prerelease", () => {
   const contract = info();
   const readmeFull = read("README.md");
@@ -28,11 +28,11 @@ test("the portable instructions use the same one-prompt wording and link the pub
     expect(entry.status).toBe("published");
     expect(entry.published).toBe(true);
     expect(entry.publicPortableDownloadVerified).toBe(true);
-    expect(entry.releaseIdentity.version).toBe("0.1.0-alpha.3");
-    expect(entry.release.tag).toBe("v0.1.0-alpha.3");
-    expect(entry.release.publicAssetUrl).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3");
+    expect(entry.releaseIdentity.version).toBe("0.1.0-alpha.2");
+    expect(entry.release.tag).toBe("v0.1.0-alpha.2");
+    expect(entry.release.publicAssetUrl).toBe("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2");
     for (const asset of ["installer", "archive"]) {
-      expect(entry.release.assets[asset].url).toContain("/releases/download/v0.1.0-alpha.3/");
+      expect(entry.release.assets[asset].url).toContain("/releases/download/v0.1.0-alpha.2/");
       expect(entry.release.assets[asset].sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(docs).toContain(entry.release.assets[asset].url);
       expect(docs).toContain(entry.release.assets[asset].sha256);
@@ -46,7 +46,7 @@ test("the portable instructions use the same one-prompt wording and link the pub
   expect(readmeFull).toContain("not a pristine clean-machine test");
   expect(docs).toContain("isolated Windows profile");
   expect(docs).toContain("not a pristine clean-machine test");
-  expect(readme).toContain("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.3");
+  expect(readme).toContain("https://github.com/mohammadfarooqi140-ux/veltris-studio/releases/tag/v0.1.0-alpha.2");
   expect([readmeFull, docs, JSON.stringify(contract)].join("\n")).not.toMatch(/[A-Z]:\\(?:Users|Veltris)/i);
 });
 

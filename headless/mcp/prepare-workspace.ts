@@ -88,8 +88,9 @@ export function ensureNativeWorker(
     const source = join(sourceDir, name);
     if (!isPlainFile(source)) continue;
     const destination = join(binDir, name);
+    const sourceDigest = sha256(source); // hash each source file once per startup
     if (existsSync(destination)) {
-      if (!isPlainFile(destination) || sha256(destination) !== sha256(source)) {
+      if (!isPlainFile(destination) || sha256(destination) !== sourceDigest) {
         throw new McpToolError('invalid_path',
           `Workspace bin/${name} already exists and differs from the bundled worker; refusing to overwrite it. Choose another workspace.`);
       }
@@ -97,7 +98,7 @@ export function ensureNativeWorker(
     }
     copyFileSync(source, destination, constants.COPYFILE_EXCL);
     if (process.platform !== 'win32' && name === nativeWorkerName) chmodSync(destination, 0o755);
-    if (sha256(destination) !== sha256(source)) {
+    if (sha256(destination) !== sourceDigest) {
       throw new McpToolError('verification_failed', `Copied native worker bin/${name} failed hash verification.`);
     }
   }

@@ -1,7 +1,7 @@
 import metadata from '../package.json' with {type:'json'};
 import type {Args,Command,Entity,Reply} from '../app/contracts';
 import type {Broker} from '../app/broker';
-import {ensure,only,record,Fault} from '../app/guard';
+import {ensure,failure,only,record,Fault} from '../app/guard';
 import {describe,type Registry} from './catalog';
 
 export const responseLimit=65536;
@@ -29,6 +29,29 @@ function matches(filter:unknown){
 type Row=Omit<Entity,'metadata'>;
 type NativePage={revision:number;scene_id:string;objects:Row[];total:number;next_offset:number|null};
 type Index={revision:number;scene_id:string;rows:Row[];byId:Map<string,Row>};
+
+/** Bounded reply encoding shared by Engine and the light CLI path. */
+export function encodeReply(r:Reply):string{
+  const out=JSON.stringify(r);
+  if(Buffer.byteLength(out)<=responseLimit)return out;
+  return JSON.stringify(failure(new Fault('result_limit','Reply could not be bounded; check session_status before retrying edits.'),r.id));
+}
+/** Pure discovery: no Broker, native worker or scene needed (Alpha.6).
+ * Queries.execute and the CLI fast path share these so both answer alike. */
+export function capabilitiesResult(operations:Registry,a:Args){
+  only(a,['offset','limit','filter','kind']);
+  const accepts=matches(a.filter);
+  ensure(a.kind===undefined||['read','edit','file','job','session'].includes(String(a.kind)),'Unknown kind');
+  const rows=Object.entries(operations).map(([op,{kind,about}])=>({op,kind,about}))
+    .filter(c=>(a.kind===undefined||c.kind===a.kind)&&accepts(c.op+' '+c.about))
+    .sort((l,r)=>l.op.localeCompare(r.op,'en'));
+  return {protocol,...page(rows,a)};
+}
+export function describeResult(operations:Registry,a:Args){
+  only(a,['op']);const name=text(a.op,'op');
+  ensure(Object.hasOwn(operations,name),'Unknown operation '+name,'unknown_operation');
+  return describe(name,operations[name]);
+}
 export async function checked<T>(broker:Broker,cmd:Command){
   const r=await broker.run(cmd);
   if(!r.ok)throw new Fault(r.error?.code??'failed',r.error?.message??'Command failed');
@@ -121,20 +144,8 @@ export class Queries{
           operation_count:Object.keys(this.operations).length,max_line_bytes:8388608,max_response_bytes:responseLimit,
           isolation:'local trusted workspace; no network listener',gpu:'none (CPU route)',profile:this.broker.status().compute.mode});
       }
-      case 'capabilities':{
-        only(a,['offset','limit','filter','kind']);
-        const accepts=matches(a.filter);
-        ensure(a.kind===undefined||['read','edit','file','job','session'].includes(String(a.kind)),'Unknown kind');
-        const rows=Object.entries(this.operations).map(([op,{kind,about}])=>({op,kind,about}))
-          .filter(c=>(a.kind===undefined||c.kind===a.kind)&&accepts(c.op+' '+c.about))
-          .sort((l,r)=>l.op.localeCompare(r.op,'en'));
-        return ok({protocol,...page(rows,a)});
-      }
-      case 'describe':{
-        only(a,['op']);const name=text(a.op,'op');
-        ensure(Object.hasOwn(this.operations,name),'Unknown operation '+name,'unknown_operation');
-        return ok(describe(name,this.operations[name]));
-      }
+      case 'capabilities':return ok(capabilitiesResult(this.operations,a));
+      case 'describe':return ok(describeResult(this.operations,a));
       case 'projects':{
         only(a,['offset','limit','filter']); const accepts=matches(a.filter);
         return ok(page(this.broker.files.list().filter(p=>accepts(p.name)),a));

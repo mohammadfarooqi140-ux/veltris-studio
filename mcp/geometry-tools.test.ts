@@ -267,3 +267,50 @@ test('project optimise bakes the object world transform; shared mesh needs objec
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test('geometry.boolean: union of inline boxes writes GLB + report; broken operand rejected', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'veltris-geo-bool-'));
+  try {
+    const box = (cx: number) => ({
+      name: 'box',
+      positions: [cx-1,-1,-1, cx+1,-1,-1, cx+1,1,-1, cx-1,1,-1,
+                  cx-1,-1,1, cx+1,-1,1, cx+1,1,1, cx-1,1,1],
+      indices: [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4,
+                2,3,7, 2,7,6, 0,4,7, 0,7,3, 1,2,6, 1,6,5],
+    });
+    const out = await call(dir, 'geometry.boolean', {
+      a_mesh: box(0), b_mesh: box(1), operation: 'union', output_name: 'two-boxes',
+    });
+    expect((out.stats as JsonObject).outputVolume).toBeCloseTo(12, 9);
+    expect((out.validation as JsonObject).watertight).toBe(true);
+    const files = (out.files as JsonObject[]).map((f) => String(f.file));
+    expect(files).toContain('exports/geometry/two-boxes-boolean.glb');
+    expect(files).toContain('exports/geometry/two-boxes-boolean.json');
+    // The written GLB parses back as a closed solid of the same volume.
+    const parsed = parseGlbMeshes(readFileSync(join(dir, 'exports/geometry/two-boxes-boolean.glb')));
+    expect(parsed.meshes.length).toBe(1);
+    expect(parsed.meshes[0]!.indices.length).toBeGreaterThan(0);
+
+    // Disjoint intersection: empty result, report only, no GLB.
+    const empty = await call(dir, 'geometry.boolean', {
+      a_mesh: box(0), b_mesh: box(10), operation: 'intersection', output_name: 'nothing',
+    });
+    expect(empty.empty).toBe(true);
+    expect((empty.files as JsonObject[]).map((f) => String(f.file)))
+      .toEqual(['exports/geometry/nothing-boolean.json']);
+
+    // Open operand: structured rejection, nothing written.
+    let code = '';
+    try {
+      await call(dir, 'geometry.boolean', {
+        a_mesh: brokenCube(), b_mesh: box(0), operation: 'union', output_name: 'nope',
+      });
+    } catch (error) {
+      code = (error as { code?: string }).code ?? '';
+    }
+    expect(code).toStartWith('boolean_');
+    expect(existsSync(join(dir, 'exports/geometry/nope-boolean.glb'))).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

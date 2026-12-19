@@ -2,7 +2,7 @@
  * Agent scene-control tools for Veltris Studio (alpha.3 work, Agent 2).
  *
  * A clean, MCP-shaped tool registry over the existing headless Engine
- * (headless/engine.ts, protocol veltris.headless/1, 129 native ops).
+ * (headless/engine.ts, protocol veltris.headless/1, 135 native ops).
  * This layer adds what an AI agent needs on top of the raw op vocabulary:
  *  - stable, caller-chosen IDs and names on every created thing;
  *  - one atomic native transaction per mutating tool call, so a tool either
@@ -24,7 +24,7 @@ import { Engine } from '../headless/engine';
 import type { Args } from '../app/contracts';
 import {
   applyTransform, assertVec3, boundsCenter, boundsOf, boundsSize, boxMesh,
-  extrudePolygon, hexToLinearRgba, linearToHex, mergeBounds, revolveProfile,
+  hexToLinearRgba, linearToHex, mergeBounds, revolveProfile,
   validateMeshData, type Bounds, type V3,
 } from './geometry';
 
@@ -482,14 +482,39 @@ function buildTools(): ToolDef[] {
         [{ op: 'create_mesh', args: { id: slugId(a), ...(a.name ? { name: a.name } : {}), ...mesh, ...placement(a) } }]);
     });
   add('create_extrusion', 'geometry', true,
-    'Extrude a 2D [x,z] profile polygon vertically (brackets, plates, footprints). Fan caps: profile should be star-shaped w.r.t. first point.',
+    'Extrude a 2D [x,z] profile polygon vertically (brackets, plates, footprints). Ear-clipped caps: concave profiles and holes cap correctly. Parameters stay editable via set_generator.',
     ['id', 'profile', 'height'],
-    { id: S('Stable id'), name: S('Display name'), profile: { type: 'array', description: '[[x,z],...] simple polygon' }, height: N('Extrusion height metres (sign = direction)'), base_y: N('Base Y (default 0)'), ...place, ...dry },
+    { id: S('Stable id'), name: S('Display name'), profile: { type: 'array', description: '[[x,z],...] simple polygon' }, holes: { type: 'array', description: '[[[x,z],...],...] hole profiles inside the outer profile' }, height: N('Extrusion height metres (sign = direction)'), base_y: N('Base Y (default 0)'), top_scale: N('Taper: top profile scale (default 1)'), twist_deg: N('Twist over the height, degrees'), steps: I('Interpolation rings'), ...place, ...dry },
     async (t, a) => {
-      const mesh = extrudePolygon(a.profile as [number, number][], num(a, 'height'), typeof a.base_y === 'number' ? a.base_y : 0);
-      return mut(t, 'create_extrusion', a,
-        [{ op: 'create_mesh', args: { id: slugId(a), ...(a.name ? { name: a.name } : {}), ...mesh, ...placement(a) } }]);
+      const args: Args = { id: slugId(a), profile: a.profile, height: num(a, 'height'), ...placement(a) };
+      if (a.name) args.name = a.name;
+      for (const k of ['holes', 'base_y', 'top_scale', 'twist_deg', 'steps'])
+        if (a[k] !== undefined) args[k] = a[k];
+      return mut(t, 'create_extrusion', a, [{ op: 'create_extrusion', args }]);
     });
+  const modellingCreate = (
+    toolName: string, op: string, description: string,
+    dims: Record<string, P[string]>, keys: string[],
+  ) => add(toolName, 'geometry', true, description,
+    ['id'], { id: S('Stable id'), name: S('Display name'), ...dims, ...place, ...dry },
+    async (t, a) => {
+      const args: Args = { id: slugId(a), ...placement(a) };
+      if (a.name) args.name = a.name;
+      for (const k of keys) if (a[k] !== undefined) args[k] = a[k];
+      return mut(t, toolName, a, [{ op, args }]);
+    });
+  modellingCreate('create_gear', 'create_gear',
+    'Parametric involute gear, axis Y, centred at origin. module/teeth/thickness/bore stay editable via set_generator.',
+    { module: N('Module metres (pitch diameter = module x teeth)'), teeth: I('Tooth count 6..64'), thickness: N('Face width metres'), bore_diameter: N('Centre bore diameter metres'), pressure_angle_deg: N('Pressure angle, default 20'), backlash: N('Tooth thinning fraction 0..<0.5'), helix_angle_deg: N('Helix angle, default 0 (spur)') },
+    ['module', 'teeth', 'thickness', 'bore_diameter', 'pressure_angle_deg', 'backlash', 'helix_angle_deg']);
+  modellingCreate('create_bolt', 'create_bolt',
+    'Hex-head bolt with helical thread, axis Y, tip at origin. diameter/pitch/length stay editable via set_generator.',
+    { diameter: N('Major diameter metres (M8 = 0.008)'), pitch: N('Thread pitch metres (M8 coarse = 0.00125)'), length: N('Shaft length metres'), thread_length: N('Threaded portion metres (default full length)'), head_height: N('Hex head height metres'), across_flats: N('Hex across-flats metres'), segments: I('Around-axis segments, multiple of 6'), handedness: E('Thread hand', ['right', 'left']) },
+    ['diameter', 'pitch', 'length', 'thread_length', 'head_height', 'across_flats', 'segments', 'handedness']);
+  modellingCreate('create_nut', 'create_nut',
+    'Hex nut with helical internal thread, axis Y, base at origin. Parameters stay editable via set_generator.',
+    { diameter: N('Nominal diameter metres (M8 = 0.008)'), pitch: N('Thread pitch metres'), height: N('Nut height metres'), across_flats: N('Hex across-flats metres'), clearance: N('Radial thread clearance metres'), segments: I('Around-axis segments, multiple of 6'), handedness: E('Thread hand', ['right', 'left']) },
+    ['diameter', 'pitch', 'height', 'across_flats', 'clearance', 'segments', 'handedness']);
   add('create_revolution', 'geometry', true,
     'Revolve a [radius,y] profile around Y (bolts, knobs, vases, lamp shades). Radius 0 = pole; open unless profile closes.',
     ['id', 'profile'],
@@ -510,8 +535,8 @@ function buildTools(): ToolDef[] {
         ...(a.segments !== undefined ? { segments: a.segments } : {}), ...placement(a) } }]);
     });
   add('resize_primitive', 'geometry', true,
-    'Change a parametric primitive\'s generator dimensions in place (id, material, transform preserved).',
-    ['id', 'dimensions'], { id: S('Object id'), dimensions: { type: 'object', description: '{size?,radius?,height?,minor_radius?,segments?,rings?}' }, ...dry },
+    'Change a parametric generator\'s dimensions in place (primitive, extrusion, gear, bolt, nut; id, material, transform preserved).',
+    ['id', 'dimensions'], { id: S('Object id'), dimensions: { type: 'object', description: 'Generator fields to change, e.g. {teeth:24} or {diameter:0.01,pitch:0.0015}' }, ...dry },
     async (t, a) => {
       if (!isRec(a.dimensions)) throw new Error('dimensions must be an object');
       return mut(t, 'resize_primitive', a,
@@ -684,10 +709,10 @@ function buildTools(): ToolDef[] {
         [{ op: 'apply_boolean', args: { id: str(a, 'id'), operation: a.operation, cutter } }]);
     });
   add('mesh_edit', 'manipulate', true,
-    'Native mesh operators on one object: extrude_faces, inset_faces, bevel_edges, subdivide_surface, triangulate, repair_mesh, bake_modifiers. Pass operator args through.',
-    ['id', 'operator'], { id: S('Object id'), operator: E('Operator name', ['extrude_faces', 'inset_faces', 'bevel_edges', 'subdivide_surface', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices']), args: { type: 'object', description: 'Operator arguments (faces/factor/width/levels/...)' }, ...dry },
+    'Native mesh operators on one object, stored in the editable modifier stack: extrude_faces, inset_faces (distance/depth), bevel_edges (segments/profile/edges/angle_deg), chamfer_edges, shell_mesh (thickness/open_faces), subdivide_surface (crease_edges), array_mesh (linear/radial), triangulate, repair_mesh, bake_modifiers. Pass operator args through.',
+    ['id', 'operator'], { id: S('Object id'), operator: E('Operator name', ['extrude_faces', 'inset_faces', 'bevel_edges', 'chamfer_edges', 'shell_mesh', 'subdivide_surface', 'array_mesh', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices']), args: { type: 'object', description: 'Operator arguments (faces/distance/width/segments/thickness/levels/...)' }, ...dry },
     async (t, a) => {
-      const allowed = ['extrude_faces', 'inset_faces', 'bevel_edges', 'subdivide_surface', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices'];
+      const allowed = ['extrude_faces', 'inset_faces', 'bevel_edges', 'chamfer_edges', 'shell_mesh', 'subdivide_surface', 'array_mesh', 'triangulate', 'repair_mesh', 'bake_modifiers', 'loop_cut', 'move_vertices'];
       if (!allowed.includes(str(a, 'operator'))) throw new Error(`operator must be one of ${allowed.join(', ')}`);
       return mut(t, 'mesh_edit', a, [{ op: String(a.operator), args: { id: str(a, 'id'), ...(isRec(a.args) ? a.args : {}) } }]);
     });

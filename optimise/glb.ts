@@ -7,9 +7,32 @@
  * faceMaterials entry, split into primitives. No textures/animation —
  * scene-level export stays with world/glb.ts.
  */
-import { type OptMesh, triCount, vertCount, computeNormals, at } from './mesh';
+import { type OptMesh, triCount, vertCount, computeNormals, at, validateMesh } from './mesh';
+
+/** Thrown instead of silently writing a garbage/empty GLB (Alpha.5-9 adversarial finding 1). */
+export class GlbWriteError extends Error {
+  readonly code = 'GLB_WRITE_INVALID_MESH' as const;
+  constructor(message: string, readonly meshIndex?: number) {
+    super(message); this.name = 'GlbWriteError';
+  }
+}
+
+function assertWritable(meshes: OptMesh[]): void {
+  if (!Array.isArray(meshes) || meshes.length === 0)
+    throw new GlbWriteError('writeGlb requires at least one mesh; refusing to write an empty GLB');
+  meshes.forEach((mesh, i) => {
+    try { validateMesh(mesh); }
+    catch (e) { throw new GlbWriteError(`writeGlb mesh[${i}]${mesh?.name ? ` "${mesh.name}"` : ''}: ${(e as Error).message}`, i); }
+    // Finite float64 can still overflow float32 in the accessor payload.
+    for (const [label, arr] of [['position', mesh.positions], ['normal', mesh.normals], ['uv', mesh.uvs]] as const)
+      if (arr) for (const x of arr)
+        if (!Number.isFinite(Math.fround(x)))
+          throw new GlbWriteError(`writeGlb mesh[${i}]${mesh?.name ? ` "${mesh.name}"` : ''}: ${label} value ${x} overflows float32`, i);
+  });
+}
 
 export function writeGlb(meshes: OptMesh[], opts: { generator?: string } = {}): Uint8Array {
+  assertWritable(meshes);
   const binChunks: Uint8Array[] = [];
   const bufferViews: object[] = []; const accessors: object[] = [];
   const materials: object[] = []; const materialIndex = new Map<string, number>();

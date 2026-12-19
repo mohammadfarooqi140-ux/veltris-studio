@@ -4,14 +4,18 @@
  *   veltris mcp [--workspace <directory>] [--profile auto|cpu]  (portable)
  *   bun --no-env-file run mcp -- --workspace <directory>        (source)
  *
+ * Compact 4-tool interface is the DEFAULT (alpha.5 RC ruling);
+ * --full / compact:false / VELTRIS_MCP_COMPACT=0 advertises all 101.
  * tools/portable-first.ts dispatches `veltris mcp` here and expects a
  * callable `runMcpServer({workspace, profile, ...})` export. This module
  * wires the three tool layers onto ONE shared Engine in one process:
  *   headless/mcp core tools   8   engine/project lifecycle + resources
- *   mcp/scene-tools          71   scene editing (77 registry - 6 duplicates
+ *   mcp/scene-tools          74   scene editing (80 registry - 6 duplicates
  *                                 of core tools/protocol, see scene-adapter)
- *   mcp/geometry-tools        5   geometry.diagnose/repair/optimise/lod/collision
- * Total advertised: 84 tools. Stdout is protocol-only; logs go to stderr.
+ *   mcp/geometry-tools        6   geometry.diagnose/repair/optimise/lod/collision/boolean
+ *   mcp/semantic-tools        8   semantic.select/align/snap/constraints/thickness/clearance/fill_holes/uv
+ *   cad09/cad-tools           5   cad.analyze/export/import/orient/drawing
+ * Total advertised: 101 tools. Stdout is protocol-only; logs go to stderr.
  * The workspace is the only tree tools may touch.
  */
 import { resolve } from 'node:path';
@@ -26,17 +30,25 @@ import { parseMcpArgs, runMcpServer as runCoreServer } from '../headless/mcp/mai
 import { SceneTools } from './scene-tools';
 import { createSceneMcpTools, MCP_DEDUPED_SCENE_TOOLS } from './scene-adapter';
 import { createGeometryTools } from './geometry-tools';
+import { createSemanticTools } from './semantic-tools';
+import { createCadTools } from '../cad09/cad-tools';
+import { COMPACT_INSTRUCTIONS, COMPACT_TOOL_COUNT, createCompactTools } from './compact';
 
-export const MCP_TOOL_COUNT = 84;
+export const MCP_TOOL_COUNT = 101;
+/** Advertised tools in compact mode (the default): discover/call/batch/scene. */
+export { COMPACT_TOOL_COUNT };
 export { MCP_DEDUPED_SCENE_TOOLS };
 
 const INSTRUCTIONS =
   'Veltris Studio: headless editable 3D. Start with project.create (one session per server process), ' +
   'build with create_* / material_* / camera_* / light_* tools (stable caller-chosen ids, dry_run previews, ' +
   'change summaries), check with render_preview and scene_overview, save with project.save (new name each time, ' +
-  'never overwrites), export with export_glb. geometry.diagnose/repair/optimise/lod/collision process broken or ' +
+  'never overwrites), export with export_glb. geometry.diagnose/repair/optimise/lod/collision/boolean process broken or ' +
   'delivery meshes from inline data, a saved project, or a workspace GLB and write new files under ' +
-  'exports/geometry/. All paths are workspace-relative; outputs never overwrite existing files.';
+  'exports/geometry/. semantic.* tools select/align/snap/constrain named inline objects and analyse ' +
+  'thickness/clearance, reconstruct holes and generate projection UVs. ' +
+  'cad.analyze/export/import/orient/drawing handle STL/3MF/STEP/SVG print interchange in millimetres, ' +
+  'writing exports/cad/. All paths are workspace-relative; outputs never overwrite existing files.';
 
 export interface IntegratedMcpOptions {
   /** Portable dispatch shape (tools/portable-first.ts). */
@@ -44,14 +56,24 @@ export interface IntegratedMcpOptions {
   profile?: string;
   /** Source CLI shape. */
   workspaceArg?: string;
+  /** Compact interface (4 advertised tools over the same 101).
+   *  Default TRUE (alpha.5 RC): --full / compact:false /
+   *  VELTRIS_MCP_COMPACT=0 advertises the full 101-tool registry
+   *  unchanged (superset of the alpha.3 84-tool surface). */
+  compact?: boolean;
   bundledDirs?: string[];
   verifyAgainstBundled?: boolean;
   rejectInside?: string;
 }
 
-function extraTools(engine: Engine, workspaceRoot: string): McpToolDefinition[] {
+function buildExtraTools(engine: Engine, workspaceRoot: string)
+  : { tools: McpToolDefinition[]; scene: SceneTools } {
   const scene = new SceneTools(workspaceRoot, engine);
-  return [...createSceneMcpTools(scene), ...createGeometryTools()];
+  return { tools: [...createSceneMcpTools(scene), ...createGeometryTools(), ...createSemanticTools(), ...createCadTools()], scene };
+}
+
+function compactEnabled(options: IntegratedMcpOptions): boolean {
+  return options.compact ?? process.env.VELTRIS_MCP_COMPACT !== '0';
 }
 
 /**
@@ -62,13 +84,19 @@ function extraTools(engine: Engine, workspaceRoot: string): McpToolDefinition[] 
 export function createIntegratedMcpServer(options: {
   workspaceRoot: string;
   engine?: Engine;
+  compact?: boolean;
 }): VeltrisMcpApp & { engine: Engine } {
+  const compact = compactEnabled(options);
   const engine = options.engine ?? new Engine(options.workspaceRoot);
+  const extra = buildExtraTools(engine, options.workspaceRoot);
   const app = createVeltrisMcpServer({
     workspaceRoot: options.workspaceRoot,
     engine,
-    extraTools: extraTools(engine, options.workspaceRoot),
-    instructions: INSTRUCTIONS,
+    extraTools: extra.tools,
+    ...(compact
+      ? { wrapTools: (tools: McpToolDefinition[]) => createCompactTools(tools, { scene: extra.scene }) }
+      : {}),
+    instructions: compact ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
   });
   const close = app.close.bind(app);
   return {
@@ -84,6 +112,8 @@ export function createIntegratedMcpServer(options: {
 /** Serve MCP over stdio until stdin closes. Portable + source entry. */
 export async function runMcpServer(options: IntegratedMcpOptions = {}): Promise<void> {
   const workspaceArg = options.workspace ?? options.workspaceArg;
+  // Set by createExtraTools below, read by wrapTools (compact snapshots).
+  let sceneTools: SceneTools | undefined;
   const installRoot = resolve(import.meta.dir, '..');
   await runCoreServer({
     workspaceArg,
@@ -94,8 +124,15 @@ export async function runMcpServer(options: IntegratedMcpOptions = {}): Promise<
     verifyAgainstBundled: options.verifyAgainstBundled ?? options.profile !== undefined,
     rejectInside: options.rejectInside
       ?? (options.profile !== undefined ? installRoot : undefined),
-    instructions: INSTRUCTIONS,
-    createExtraTools: (engine, workspace) => extraTools(engine, workspace.root),
+    instructions: compactEnabled(options) ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
+    ...(compactEnabled(options)
+      ? { wrapTools: (tools: McpToolDefinition[]) => createCompactTools(tools, { scene: sceneTools }) }
+      : {}),
+    createExtraTools: (engine, workspace) => {
+      const extra = buildExtraTools(engine, workspace.root);
+      sceneTools = extra.scene;
+      return extra.tools;
+    },
   });
 }
 
@@ -106,17 +143,21 @@ if (import.meta.main) {
     const args = parseMcpArgs(process.argv.slice(2));
     if (args.help) {
       console.log(
-        'Usage: veltris mcp [--workspace <directory>]\n' +
-        'Runs the Veltris Studio MCP server over stdio (84 tools: core, scene, geometry).\n' +
+        'Usage: veltris mcp [--workspace <directory>] [--compact | --full]\n' +
+        'Runs the Veltris Studio MCP server over stdio. Default: compact 4-tool interface\n' +
+        '(discover/call/batch/scene) over the same 101 tools (core, scene, geometry, semantic, cad)\n' +
+        'for a 485-token (o200k) initial schema; --full advertises all 101 tools directly.\n' +
         'The workspace (default: current directory) holds projects/, exports/ and session\n' +
         'journals; tools cannot access anything outside it.');
     } else if (args.version) {
       console.log(JSON.stringify({
         name: VELTRIS_SERVER_INFO.name, version: VELTRIS_SERVER_INFO.version,
-        transport: 'stdio', tools: MCP_TOOL_COUNT,
+        transport: 'stdio',
+        tools: compactEnabled({ compact: args.compact }) ? COMPACT_TOOL_COUNT : MCP_TOOL_COUNT,
+        mode: compactEnabled({ compact: args.compact }) ? 'compact' : 'full',
       }));
     } else {
-      await runMcpServer({ workspaceArg: args.workspace });
+      await runMcpServer({ workspaceArg: args.workspace, compact: args.compact });
     }
   } catch (error) {
     process.stderr.write(`[veltris-mcp] error: ${error instanceof Error ? error.message : String(error)}\n`);

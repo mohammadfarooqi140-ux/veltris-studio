@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { portablePlatform } from "./portable-platform";
+import { ENGINE_RELEASE, RELEASE_VERSION } from "./release-identity";
+import { scriptInstallerName, stampScriptInstaller } from "./script-installer";
 
 const [outArg, bootstrapArg] = process.argv.slice(2);
 if(process.argv.length!==4||!outArg||!bootstrapArg)
@@ -23,7 +25,7 @@ const platform=data.target==="windows-x64" ? portablePlatform("win32","x64")
   : data.target==="linux-x64" ? portablePlatform("linux","x64") : null;
 if(!platform||data.schema!==1||data.product!=="veltris-studio"
   ||!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(data.version??"")
-  ||data.engineRelease!=="0.1.0-alpha.3"
+  ||data.version!==RELEASE_VERSION||data.engineRelease!==ENGINE_RELEASE
   ||data.launcher!==platform.launcher||data.runtime!==platform.runtime
   ||data.nativeWorker!==platform.nativeWorker
   ||data.asset?.name!=="veltris-studio-"+data.version+"-"+data.target+platform.archiveExtension)
@@ -59,6 +61,19 @@ if(!samePath){
   copyFileSync(src,dest);
 }
 data.bootstrap={name,size:bin.length,sha256:sha(bin)};
+// Stamp the lightweight script installer for this target from the checkout
+// template and record it alongside the standalone bootstrap, so the
+// preferred agent route (script + archive only) is hash-pinned in the
+// same record. Refuses to overwrite an existing script artifact.
+const scriptName=scriptInstallerName(data);
+const scriptDest=join(out,scriptName);
+if(existsSync(scriptDest))throw Error("Existing script installer artifact is never overwritten.");
+const templatePath=join(resolve(import.meta.dir,".."),"tools",
+  data.target==="windows-x64"?"install-portable.ps1":"install-portable.sh");
+const stamped=stampScriptInstaller(readFileSync(templatePath,"utf8"),data);
+writeFileSync(scriptDest,stamped,{flag:"wx",mode:data.target==="linux-x64"?0o755:0o644});
+const scriptBytes=Buffer.from(stamped,"utf8");
+data.scriptInstaller={name:scriptName,size:scriptBytes.length,sha256:sha(scriptBytes)};
 const content=JSON.stringify(data,null,2)+"\n";
 writeFileSync(rec,content,{flag:"wx"});
 console.log(JSON.stringify({...data,releaseRecordSha256:sha(Buffer.from(content))},null,2));

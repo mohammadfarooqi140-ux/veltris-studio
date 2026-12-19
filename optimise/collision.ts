@@ -30,6 +30,14 @@ export interface CollisionShape {
   /** Worst sampled distance from a mesh vertex outside the proxy (0 = the
    *  proxy contains every vertex). Measured, per shape. */
   maxVertexOutside: number;
+  /** Convex only: triangle count of `mesh`, the cap it was built under,
+   *  whether the cap actually bound (uncapped hull was larger), and which
+   *  conservative fallback produced it when QEM could not. Lets a caller
+   *  verify a requested budget was honoured instead of trusting it. */
+  faces?: number;
+  maxFaces?: number;
+  capped?: boolean;
+  capFallback?: 'qem' | 'obb' | 'octahedron' | 'tetrahedron';
 }
 export interface CollisionSet {
   sourceName: string; shapes: CollisionShape[];
@@ -270,8 +278,15 @@ export function convexHull(pointsIn: Vec3[], name = 'hull'): OptMesh {
 export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: number } = {}): CollisionShape {
   const source = meshPoints(mesh);
   let hull = convexHull(source, name);
-  const cap = Math.floor(opts.maxFaces ?? 512);
-  if (!(cap >= 4)) throw new Error('convexShape: maxFaces must allow at least four faces');
+  // A requested cap is a hard budget, never a hint: reject non-integer /
+  // non-finite / <4 values loudly instead of silently flooring to a
+  // different budget than the caller asked for.
+  if (opts.maxFaces !== undefined &&
+      (!Number.isInteger(opts.maxFaces) || opts.maxFaces < 4))
+    throw new Error('convexShape: maxFaces must be an integer >= 4 (a tetrahedron is the smallest closed convex proxy)');
+  const cap = opts.maxFaces ?? 512;
+  const uncappedFaces = triCount(hull);
+  let capFallback: CollisionShape['capFallback'];
 
   // Evaluate signed distances relative to an interior point, avoiding cancellation
   // in the plane constant for a proxy translated far from the origin.
@@ -290,11 +305,23 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
     return worst;
   };
 
-  if (triCount(hull) > cap) {
-    const bounds = aabbShape(mesh, name);
+  if (uncappedFaces > cap) {
     const st = meshStats(mesh);
     const tolerance = st.diagonal * 1e-10;
-    let conservative: OptMesh | undefined;
+    // Candidate ladder, all conservative (verified below), smallest volume
+    // wins: QEM+rehull+dilate at several targets, then the OBB box (12
+    // faces, never fatter than the old AABB fallback), then dilated
+    // octahedron (8) / tetrahedron (4) so every cap >= 4 has an honest
+    // conservative answer instead of an error or a silent over-cap hull.
+    const candidates: { mesh: OptMesh; via: NonNullable<CollisionShape['capFallback']> }[] = [];
+    const consider = (make: () => OptMesh, via: NonNullable<CollisionShape['capFallback']>) => {
+      try {
+        const m = make();
+        const check = meshStats(m);
+        if (triCount(m) <= cap && check.watertight && Math.abs(check.signedVolume) > 0 &&
+            outside(m, centroid(m)) <= tolerance) candidates.push({ mesh: m, via });
+      } catch { /* degenerate candidate (flat-mesh polytope) — skip, never fatal */ }
+    };
     // QEM produces a small surface, but its faces need not still be convex.
     // Re-hull its vertices, then uniformly expand around their interior average
     // by the largest source/face support ratio. This encloses every source point
@@ -310,7 +337,8 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
         ...hull, normals: undefined,
         positions: meshPoints(hull).flatMap(p => sub(p, hullCenter)),
       };
-      const simplified = simplifyMesh(centred, { targetTriangles: cap, featureWeight: 0 }).mesh;
+      for (const target of [...new Set([cap, Math.ceil(cap * 0.75), Math.ceil(cap * 0.5)])]) {
+      const simplified = simplifyMesh(centred, { targetTriangles: target, featureWeight: 0 }).mesh;
       const reduced = convexHull(meshPoints(simplified).map(p => add(p, hullCenter)), name);
       const c = centroid(reduced);
       const factor = outside(reduced, c, true);
@@ -323,21 +351,25 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
           // volume (<1e-8) and keeps containment true in stored coords.
           reduced.positions = meshPoints(reduced).flatMap(p => add(c, scale(sub(p, c), factor * (1 + 1e-9))));
         }
-        const check = meshStats(reduced);
-        const volume = Math.abs(check.signedVolume);
-        if (check.watertight && volume > 0 && volume <= bounds.volume * (1 + 1e-10)
-            && outside(reduced, c) <= tolerance) conservative = reduced;
+        // No AABB-volume gate here: a dilated QEM hull fatter than the box
+        // simply loses to the OBB candidate below; discarding it first
+        // could leave a worse (or no) proxy at tiny caps.
+        consider(() => reduced, 'qem');
+      }
       }
     } catch {
       // A degenerate capped approximation should never yield a false enclosure.
     }
-    if (!conservative) {
-      // A box is a valid convex hull and caps pathological expansion to the
-      // original AABB. Honor smaller explicit face budgets by failing clearly.
-      if (cap < 12) throw new Error('convexShape: unable to build a conservative hull within maxFaces');
-      conservative = shapeToMesh(bounds);
-    }
-    hull = conservative;
+    if (cap >= 12) consider(() => shapeToMesh(obbShape(mesh, name)), 'obb');
+    if (cap >= 8) consider(() => dilatedPolytope(mesh, name, 'octahedron'), 'octahedron');
+    consider(() => dilatedPolytope(mesh, name, 'tetrahedron'), 'tetrahedron');
+    candidates.sort((a, b) =>
+      Math.abs(meshStats(a.mesh).signedVolume) - Math.abs(meshStats(b.mesh).signedVolume));
+    if (!candidates.length)
+      throw new Error(`convexShape: unable to build a conservative hull within maxFaces=${cap} ` +
+        `(uncapped hull ${uncappedFaces} faces); no candidate verified containment`);
+    hull = candidates[0].mesh;
+    capFallback = candidates[0].via;
   }
 
   const center = centroid(hull);
@@ -345,12 +377,36 @@ export function convexShape(mesh: OptMesh, name: string, opts: { maxFaces?: numb
   return {
     kind: 'convex', name, center, mesh: hull, volume,
     volumeRatio: volumeRatio(mesh, volume), maxVertexOutside: outside(hull, center),
+    faces: triCount(hull), maxFaces: cap, capped: uncappedFaces > cap,
+    ...(capFallback ? { capFallback } : {}),
   };
+}
+
+/** Smallest closed proxies: OBB-frame octahedron (8 faces) / tetrahedron
+ *  (4) scaled x3 about the OBB centre, which exactly contains the OBB
+ *  (cube corner (1,1,1): |x|+|y|+|z|=3; tetra face x+y-z=3) and therefore
+ *  every source vertex. Fat (4.5x / 9x box volume) — only for caps < 12
+ *  or when QEM fails; volumeRatio reports the cost honestly. */
+function dilatedPolytope(mesh: OptMesh, name: string, kind: 'octahedron' | 'tetrahedron'): OptMesh {
+  const obb = obbShape(mesh, name);
+  const s = 3 * (1 + 1e-9);
+  const local: Vec3[] = kind === 'octahedron'
+    ? [[s,0,0],[-s,0,0],[0,s,0],[0,-s,0],[0,0,s],[0,0,-s]]
+    : [[s,s,s],[s,-s,-s],[-s,s,-s],[-s,-s,s]];
+  const points = local.map(([x, y, z]) => add(obb.center,
+    add(add(scale(obb.axes![0], x * obb.halfExtents![0]),
+            scale(obb.axes![1], y * obb.halfExtents![1])),
+        scale(obb.axes![2], z * obb.halfExtents![2]))));
+  return convexHull(points, name);
 }
 
 export interface DecompositionOptions {
   /** Hard cap on parts. Default 8. */
   maxParts?: number;
+  /** Hard per-part face cap, forwarded to convexShape for every part
+   *  (including merged parts). Default 512 (alpha.3 behaviour).
+   *  Total faces <= maxParts * maxFaces. */
+  maxFaces?: number;
   /** Stop splitting when the deepest triangle centroid of a part sits within
    *  this fraction of the part diagonal from its hull surface. A convex part
    *  scores ~0; an L-bracket's inner corner scores ~0.2-0.4. Default 0.08.
@@ -358,6 +414,15 @@ export interface DecompositionOptions {
    *  so bumpy-but-convex surfaces do not shatter into the part cap. */
   concavity?: number;
   maxDepth?: number;
+  /** Alpha.8: drop parts whose hull lies entirely inside another part.
+   *  Default true. Such parts add solver cost and change nothing. */
+  pruneContained?: boolean;
+  /** Alpha.8: greedily merge two parts when the merged hull volume is at
+   *  most this factor times the sum of both part volumes (parts overlap,
+   *  so the sum double-counts; 1.02 default trades <=2% nominal volume for
+   *  fewer parts). Range 1..2 (0 disables merging); 1 merges only when the
+   *  merged hull is no fatter than the sum. Measure the effect with decompositionQuality(). */
+  mergeFactor?: number;
 }
 /**
  * Approximate convex decomposition by recursive plane splitting: while a
@@ -369,6 +434,18 @@ export interface DecompositionOptions {
  */
 export function decomposeConvex(mesh: OptMesh, baseName: string, opts: DecompositionOptions = {}): CollisionShape[] {
   validateMesh(mesh);
+  if (opts.maxParts !== undefined && (!Number.isFinite(opts.maxParts) || opts.maxParts < 1))
+    throw new Error('decomposeConvex: maxParts must be a finite number >= 1');
+  if (opts.maxFaces !== undefined && (!Number.isInteger(opts.maxFaces) || opts.maxFaces < 4))
+    throw new Error('decomposeConvex: maxFaces must be an integer >= 4');
+  if (opts.concavity !== undefined && (!Number.isFinite(opts.concavity) || opts.concavity < 0))
+    throw new Error('decomposeConvex: concavity must be a finite number >= 0');
+  if (opts.maxDepth !== undefined && (!Number.isFinite(opts.maxDepth) || opts.maxDepth < 0))
+    throw new Error('decomposeConvex: maxDepth must be a finite number >= 0');
+  if (opts.mergeFactor !== undefined &&
+      (!Number.isFinite(opts.mergeFactor) || (opts.mergeFactor !== 0 &&
+        (opts.mergeFactor < 1 || opts.mergeFactor > 2))))
+    throw new Error('decomposeConvex: mergeFactor must be 0 (off) or in [1, 2]');
   const maxParts = Math.max(1, Math.floor(opts.maxParts ?? 8));
   const concavity = opts.concavity ?? 0.08;
   const maxDepth = opts.maxDepth ?? 4;
@@ -455,17 +532,122 @@ export function decomposeConvex(mesh: OptMesh, baseName: string, opts: Decomposi
     if (!bestSplit || bestChildScore >= worstScore * 0.98) { part.terminal = true; continue; }
     parts.splice(worst, 1, ...bestSplit);
   }
-  return parts.map((part, i) => {
+  // Alpha.8 post-process: prune contained parts, then greedily merge parts
+  // whose merged hull is barely fatter than the pair. Both only ever remove
+  // or combine proxies; coverage of the source geometry is preserved
+  // because a merged/pruned-into hull contains the removed part's hull.
+  interface Entry { shape: CollisionShape; source: OptMesh }
+  let entries: Entry[] = parts.map((part, i) => {
     const sub_ = partMesh(part.tris);
-    const shape = convexShape(sub_, collisionName(baseName, 'decomposition', i));
+    const shape = convexShape(sub_, collisionName(baseName, 'decomposition', i), { maxFaces: opts.maxFaces });
     shape.volumeRatio = volumeRatio(mesh, shape.volume);
-    return shape;
+    return { shape, source: sub_ };
   });
+  const hullPlanes = (hull: OptMesh) => {
+    const planes: { n: Vec3; a: Vec3 }[] = [];
+    for (let t = 0; t < triCount(hull); t++) {
+      const [a, b, c] = [0, 1, 2].map(k => at(hull.positions, hull.indices[t * 3 + k]));
+      planes.push({ n: norm(cross(sub(b, a), sub(c, a))), a });
+    }
+    return planes;
+  };
+  const insideHull = (p: Vec3, planes: { n: Vec3; a: Vec3 }[], eps: number) =>
+    planes.every(pl => dot(pl.n, sub(p, pl.a)) <= eps);
+  const eps = (meshStats(mesh).diagonal || 1) * 1e-9;
+  if (opts.pruneContained !== false && entries.length > 1) {
+    const planes = entries.map(e => hullPlanes(e.shape.mesh!));
+    entries = entries.filter((e, i) => !entries.some((other, j) =>
+      j !== i && (other.shape.volume > e.shape.volume ||
+        (other.shape.volume === e.shape.volume && j < i)) &&
+      meshPoints(e.shape.mesh!).every(p => insideHull(p, planes[j], eps))));
+  }
+  const mergeFactor = opts.mergeFactor ?? 1.02;
+  for (let guard = 0; guard < 64 && entries.length > 1; guard++) {
+    let best: { i: number; j: number; ratio: number; entry: Entry } | null = null;
+    for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
+      const mergedSource: OptMesh = {
+        positions: [...entries[i].source.positions, ...entries[j].source.positions],
+        indices: [...entries[i].source.indices,
+          ...entries[j].source.indices.map(v => v + vertCount(entries[i].source))],
+      };
+      let shape: CollisionShape;
+      try { shape = convexShape(mergedSource, 'merged', { maxFaces: opts.maxFaces }); } catch { continue; }
+      const ratio = shape.volume / Math.max(entries[i].shape.volume + entries[j].shape.volume, 1e-30);
+      if (ratio <= mergeFactor && (!best || ratio < best.ratio)) {
+        shape.volumeRatio = volumeRatio(mesh, shape.volume);
+        best = { i, j, ratio, entry: { shape, source: mergedSource } };
+      }
+    }
+    if (!best) break;
+    entries.splice(best.j, 1);
+    entries.splice(best.i, 1, best.entry);
+  }
+  entries.forEach((e, i) => {
+    e.shape.name = collisionName(baseName, 'decomposition', i);
+    if (e.shape.mesh) e.shape.mesh.name = e.shape.name;
+  });
+  return entries.map(e => e.shape);
+}
+
+export interface DecompositionQuality {
+  parts: number;
+  totalProxyVolume: number;
+  /** totalProxyVolume / mesh volume; null for non-watertight meshes.
+   *  Overlapping parts double-count, so this is an upper bound on fatness. */
+  volumeRatio: number | null;
+  /** Fraction of source vertices inside at least one part (sampled planes). */
+  vertexCoverage: number;
+  /** Worst sampled plane-distance of a source vertex outside every part. */
+  maxVertexOutside: number;
+  /** Pairs of parts where one's centre lies inside the other (overlap hint). */
+  overlappingPairs: number;
+}
+/** Measured quality of a decomposition (or any convex shape set) against its
+ *  source mesh. Plane-distance sampling, not exact point-to-solid distance. */
+export function decompositionQuality(mesh: OptMesh, shapes: CollisionShape[]): DecompositionQuality {
+  validateMesh(mesh);
+  if (!Array.isArray(shapes) || shapes.length === 0)
+    throw new Error('decompositionQuality: shapes must be a non-empty array');
+  const partPlanes = shapes.map(s => {
+    const hull = shapeToMesh(s);
+    const planes: { n: Vec3; a: Vec3 }[] = [];
+    for (let t = 0; t < triCount(hull); t++) {
+      const [a, b, c] = [0, 1, 2].map(k => at(hull.positions, hull.indices[t * 3 + k]));
+      const n = cross(sub(b, a), sub(c, a));
+      if (len(n) > 1e-20) planes.push({ n: norm(n), a });
+    }
+    return planes;
+  });
+  const outsideDist = (p: Vec3, planes: { n: Vec3; a: Vec3 }[]) =>
+    planes.reduce((worst, pl) => Math.max(worst, dot(pl.n, sub(p, pl.a))), 0);
+  let covered = 0, maxOutside = 0;
+  const verts = meshPoints(mesh);
+  for (const p of verts) {
+    const best = Math.min(...partPlanes.map(planes => outsideDist(p, planes)));
+    if (best <= 1e-9) covered++;
+    maxOutside = Math.max(maxOutside, best);
+  }
+  let overlappingPairs = 0;
+  for (let i = 0; i < shapes.length; i++) for (let j = i + 1; j < shapes.length; j++) {
+    if (outsideDist(shapes[i].center, partPlanes[j]) <= 1e-9 ||
+        outsideDist(shapes[j].center, partPlanes[i]) <= 1e-9) overlappingPairs++;
+  }
+  const totalProxyVolume = shapes.reduce((n, s) => n + s.volume, 0);
+  return {
+    parts: shapes.length, totalProxyVolume,
+    volumeRatio: volumeRatio(mesh, totalProxyVolume),
+    vertexCoverage: verts.length ? covered / verts.length : 1,
+    maxVertexOutside: maxOutside, overlappingPairs,
+  };
 }
 
 export interface CollisionOptions {
   kind?: CollisionKind | 'auto';
   usage?: 'static' | 'dynamic' | 'character' | 'trigger';
+  /** Hard face cap per convex shape / decomposition part. Default 512.
+   *  Previously absent: a caller asking generateCollision/MCP for 64 faces
+   *  silently got up to 512. Now plumbed end to end. */
+  maxFaces?: number;
   decomposition?: DecompositionOptions;
   convention?: 'godot' | 'unreal' | 'plain';
 }
@@ -486,6 +668,11 @@ export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): C
     throw new Error(`generateCollision: unknown usage ${JSON.stringify(opts.usage)}`);
   if (opts.convention !== undefined && !['godot', 'unreal', 'plain'].includes(opts.convention))
     throw new Error(`generateCollision: unknown convention ${JSON.stringify(opts.convention)}`);
+  if (opts.maxFaces !== undefined && (!Number.isInteger(opts.maxFaces) || opts.maxFaces < 4))
+    throw new Error('generateCollision: maxFaces must be an integer >= 4');
+  if (opts.maxFaces !== undefined && opts.kind !== undefined &&
+      !['auto', 'convex', 'decomposition'].includes(opts.kind))
+    throw new Error(`generateCollision: maxFaces only applies to kind convex/decomposition (or auto), not ${opts.kind}; it would be silently ignored`);
   const base = mesh.name ?? 'mesh';
   const usage = opts.usage ?? 'static';
   const convention = opts.convention ?? 'godot';
@@ -513,15 +700,19 @@ export function generateCollision(mesh: OptMesh, opts: CollisionOptions = {}): C
     case 'obb': shapes = [obbShape(mesh, name)]; break;
     case 'sphere': shapes = [sphereShape(mesh, name)]; break;
     case 'capsule': shapes = [capsuleShape(mesh, name)]; break;
-    case 'convex': shapes = [convexShape(mesh, name)]; break;
+    case 'convex': shapes = [convexShape(mesh, name, { maxFaces: opts.maxFaces })]; break;
     case 'decomposition': {
-      shapes = decomposeConvex(mesh, base, opts.decomposition);
+      shapes = decomposeConvex(mesh, base,
+        { ...opts.decomposition, maxFaces: opts.maxFaces ?? opts.decomposition?.maxFaces });
       if (convention !== 'godot') shapes.forEach((s, i) => { s.name = collisionName(base, 'decomposition', i, convention); if (s.mesh) s.mesh.name = s.name; });
       guidance.push(`decomposition produced ${shapes.length} convex part(s); parts may overlap — normal for proxies`);
       break;
     }
   }
   for (const s of shapes) {
+    if (s.capped)
+      warnings.push(`${s.name}: hull capped at ${s.faces}/${s.maxFaces} faces via ${s.capFallback}; ` +
+        `conservative (maxVertexOutside=${s.maxVertexOutside}), volumeRatio=${s.volumeRatio?.toFixed(2) ?? 'n/a'}`);
     if (s.volumeRatio !== null && s.volumeRatio > 2.5) {
       warnings.push(`${s.name}: proxy volume is ${s.volumeRatio.toFixed(2)}x the mesh volume — very fat proxy; consider decomposition or a tighter kind`);
     }

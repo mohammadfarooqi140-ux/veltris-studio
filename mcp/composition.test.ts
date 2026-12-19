@@ -72,7 +72,7 @@ const cube = {
 
 test('geometry tools read a real saved project (vertices/faces) and repair writes a reopenable file', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     await call(app, 'project.create', { name: 'comp-scene', brief: 'composition' });
@@ -112,7 +112,7 @@ test('geometry tools read a real saved project (vertices/faces) and repair write
     await app.close();
   }
   // Fresh process: the repaired project must actually reopen.
-  const app2 = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app2 = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app2);
     const opened = await call(app2, 'project.open', { name: 'Comp-Repaired' });
@@ -127,7 +127,7 @@ test('geometry tools read a real saved project (vertices/faces) and repair write
 
 test('schemas advertise reachable inputs: unions, nulls, enums, integers, vec lengths, annotations', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     const tools = await listAllTools(app);
@@ -172,7 +172,7 @@ test('schemas advertise reachable inputs: unions, nulls, enums, integers, vec le
 
 test('uv_project -> uv_inspect and checkpoint label -> history -> rollback chains', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     await call(app, 'project.create', { name: 'chain-scene', brief: 'chains' });
@@ -199,7 +199,7 @@ test('uv_project -> uv_inspect and checkpoint label -> history -> rollback chain
 
 test('geometry selector/combo guards and optimise -> collision chaining', async () => {
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     await initialize(app);
     await callErr(app, 'geometry.diagnose', { mesh: cube, mesh_id: 'x' });
@@ -225,7 +225,7 @@ test('geometry selector/combo guards and optimise -> collision chaining', async 
 test('stdio EOF drains received requests instead of cancelling queued tools', async () => {
   const { serveStdio } = await import('../headless/mcp/stdio');
   const dir = sandbox();
-  const app = createIntegratedMcpServer({ workspaceRoot: dir });
+  const app = createIntegratedMcpServer({ workspaceRoot: dir, compact: false });
   try {
     const lines = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'stdio-qa', version: '1' } } },

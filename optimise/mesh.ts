@@ -52,7 +52,14 @@ export function validateMesh(m: OptMesh): void {
   if (m.normals) for (const x of m.normals) if (!Number.isFinite(x)) throw new Error('non-finite normal');
   if (m.uvs && m.uvs.length !== n * 2) throw new Error('uvs length mismatch');
   if (m.uvs) for (const x of m.uvs) if (!Number.isFinite(x)) throw new Error('non-finite uv');
-  if (m.faceMaterials && m.faceMaterials.length !== triCount(m)) throw new Error('faceMaterials must have one entry per triangle');
+  if (m.faceMaterials !== undefined) {
+    // Type-check entries, not just length: a numeric/object entry would
+    // otherwise string-coerce downstream (e.g. cache canonical bytes) and
+    // collide with the genuine string material of the same spelling.
+    if (!Array.isArray(m.faceMaterials) || m.faceMaterials.length !== triCount(m)
+        || m.faceMaterials.some(x => x !== null && typeof x !== 'string'))
+      throw new Error('faceMaterials must hold one material name string or null per triangle');
+  }
 }
 export const cloneMesh = (m: OptMesh): OptMesh => ({
   name: m.name, positions: m.positions.slice(), indices: m.indices.slice(),

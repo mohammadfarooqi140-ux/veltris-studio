@@ -51,6 +51,7 @@ import {
   type OptMesh,
   type PresetName,
 } from '../optimise/index';
+import { BooleanError, meshBoolean, type BooleanOperation } from '../meshboolean/index';
 import type { Scene } from '../app/contracts';
 import { applyTransform, type V3 } from './geometry';
 
@@ -92,6 +93,14 @@ const sourceProps: Record<string, JsonSchema> = {
     description: 'Workspace-relative .glb path, e.g. exports/scene.glb. Absolute paths and .. are rejected.',
   },
 };
+/** sourceProps with an a_/b_ prefix, for two-operand tools. */
+function prefixedSourceProps(prefix: 'a' | 'b'): Record<string, JsonSchema> {
+  const out: Record<string, JsonSchema> = {};
+  for (const [k, v] of Object.entries(sourceProps))
+    out[`${prefix}_${k}`] = { ...v, description: `Operand ${prefix.toUpperCase()}: ${v.description ?? k}` };
+  return out;
+}
+
 const diagnoseProps: Record<string, JsonSchema> = {
   weld_tolerance: { type: 'number', minimum: 0, maximum: 1, description: 'Duplicate-vertex distance, metres (default 1e-6).' },
   max_triangles: { type: 'integer', minimum: 1, description: 'Triangle budget for the excessive-triangles issue.' },
@@ -1014,6 +1023,10 @@ export function createGeometryTools(): McpToolDefinition[] {
         usage: { type: 'string', enum: ['static', 'dynamic', 'character', 'trigger'], description: 'Default static.' },
         convention: { type: 'string', enum: ['godot', 'unreal', 'plain'], description: 'Default godot.' },
         max_parts: { type: 'integer', minimum: 1, maximum: 64, description: 'Decomposition part cap.' },
+        max_faces: { type: 'integer', minimum: 4, maximum: 4096,
+          description: 'Hard face cap per convex hull / decomposition part (default 512). ' +
+            'Honoured conservatively: the proxy always contains every source vertex; ' +
+            'shapes report faces/maxFaces/capped/capFallback so the budget is verifiable.' },
         concavity: { type: 'number', minimum: 0, description: 'Decomposition concavity target.' },
         allow_broken: allowBrokenProp,
       }, ['output_name'],
@@ -1021,6 +1034,9 @@ export function createGeometryTools(): McpToolDefinition[] {
         if (args.kind !== undefined && args.kind !== 'auto' && args.kind !== 'decomposition' &&
             (args.max_parts !== undefined || args.concavity !== undefined))
           fail('invalid_arguments', 'max_parts/concavity only apply to kind:"decomposition" (or auto); they would be silently ignored here.');
+        if (args.max_faces !== undefined && args.kind !== undefined &&
+            !['auto', 'convex', 'decomposition'].includes(args.kind as string))
+          fail('invalid_arguments', 'max_faces only applies to kind:"convex"/"decomposition" (or auto); it would be silently ignored here.');
         const loaded = loadSource(args, ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
         const gateWarnings = assertProcessable(loaded, 'geometry.collision', args.allow_broken === true);
         ctx.progress({ progress: 0, total: 1, message: 'Generating collision' });
@@ -1030,6 +1046,7 @@ export function createGeometryTools(): McpToolDefinition[] {
             kind: (args.kind as CollisionKind | 'auto' | undefined) ?? 'auto',
             usage: (args.usage as 'static' | 'dynamic' | 'character' | 'trigger' | undefined) ?? 'static',
             convention: (args.convention as 'godot' | 'unreal' | 'plain' | undefined) ?? 'godot',
+            ...(args.max_faces !== undefined ? { maxFaces: args.max_faces as number } : {}),
             decomposition: {
               ...(args.max_parts !== undefined ? { maxParts: args.max_parts as number } : {}),
               ...(args.concavity !== undefined ? { concavity: args.concavity as number } : {}),
@@ -1055,6 +1072,8 @@ export function createGeometryTools(): McpToolDefinition[] {
             ...(s.radius !== undefined ? { radius: s.radius } : {}),
             ...(s.segment ? { segment: s.segment } : {}),
             ...(s.mesh ? { meshTriangles: s.mesh.indices.length / 3, meshVertices: s.mesh.positions.length / 3 } : {}),
+            ...(s.faces !== undefined ? { faces: s.faces, maxFaces: s.maxFaces, capped: s.capped,
+              ...(s.capFallback ? { capFallback: s.capFallback } : {}) } : {}),
             volume: s.volume, volumeRatio: s.volumeRatio, maxVertexOutside: s.maxVertexOutside,
           })),
           files: [glb],
@@ -1063,5 +1082,67 @@ export function createGeometryTools(): McpToolDefinition[] {
         ctx.progress({ progress: 1, total: 1, message: 'Collision generated' });
         return { ...out, files: [glb, reportFile] } as unknown as JsonObject;
       }),
+    tool('geometry.boolean', 'Mesh boolean',
+      'General triangle-mesh boolean (union/intersection/difference) of two closed, oriented, ' +
+      'watertight solids — arbitrary concave meshes, faceted spheres/cylinders and coplanar ' +
+      'contact, beyond the axis-aligned boolean_box scene tool. Each operand takes exactly one ' +
+      'source with an a_/b_ prefix: a_mesh/a_project(+a_mesh_id|a_object_id)/a_glb and likewise ' +
+      'for b_; project object transforms and GLB node transforms are baked. Operands must ' +
+      'already be watertight (open/non-manifold/inverted input is rejected with a structured ' +
+      'error: run geometry.diagnose / geometry.repair first). UVs/normals/materials are not ' +
+      'carried through. Writes exports/geometry/<output_name>-boolean.glb (skipped for an empty ' +
+      'result, e.g. disjoint intersection) plus a JSON report with volumes, intersecting-pair ' +
+      'count and watertight validation of the result.',
+      {
+        ...prefixedSourceProps('a'), ...prefixedSourceProps('b'),
+        operation: { type: 'string', enum: ['union', 'intersection', 'difference'] },
+        output_name: basename,
+        epsilon_scale: { type: 'number', minimum: 0, maximum: 0.001,
+          description: 'Plane-classification epsilon as a fraction of the combined bbox diagonal (default 1e-9). Raise for near-coplanar operands.' },
+      }, ['operation', 'output_name'],
+      async (args, ctx) => {
+        const operandArgs = (prefix: 'a' | 'b'): JsonObject => {
+          const out: Record<string, unknown> = {};
+          for (const k of ['mesh', 'project', 'mesh_id', 'object_id', 'glb'])
+            if (args[`${prefix}_${k}`] !== undefined) out[k] = args[`${prefix}_${k}`];
+          return out as JsonObject;
+        };
+        const loadedA = loadSource(operandArgs('a'), ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
+        const loadedB = loadSource(operandArgs('b'), ctx, { sceneOk: false, bakeProjectTransform: true, strictInline: true });
+        ctx.progress({ progress: 0, total: 1, message: 'Computing boolean' });
+        let result;
+        try {
+          result = meshBoolean(
+            { name: loadedA.mesh.name, positions: loadedA.mesh.positions, indices: loadedA.mesh.indices },
+            { name: loadedB.mesh.name, positions: loadedB.mesh.positions, indices: loadedB.mesh.indices },
+            args.operation as BooleanOperation,
+            { ...(args.epsilon_scale !== undefined ? { epsilonScale: args.epsilon_scale as number } : {}) },
+          );
+        } catch (error) {
+          if (error instanceof BooleanError)
+            fail(`boolean_${error.code.toLowerCase()}`,
+              `${error.message} (details: ${JSON.stringify(error.details)})`);
+          throw error;
+        }
+        const base = outputBase(String(args.output_name), '-boolean');
+        const files = [];
+        if (result!.mesh.indices.length > 0)
+          files.push(writeGlbFile(ctx, base, '-boolean',
+            [{ name: result!.mesh.name, positions: result!.mesh.positions, indices: result!.mesh.indices }]));
+        const out = {
+          tool: 'geometry.boolean',
+          operation: result!.operation,
+          sources: { a: loadedA.source, b: loadedB.source },
+          warnings: [...loadedA.warnings, ...loadedB.warnings, ...result!.warnings],
+          stats: result!.stats,
+          validation: result!.validation,
+          empty: result!.mesh.indices.length === 0,
+          files,
+        };
+        const reportFile = writeJsonFile(ctx, `exports/geometry/${base}-boolean.json`, out);
+        ctx.progress({ progress: 1, total: 1, message: 'Boolean computed' });
+        return { ...out, files: [...files, reportFile] } as unknown as JsonObject;
+      }),
+
   ];
 }
